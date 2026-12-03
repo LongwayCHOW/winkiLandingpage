@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "wiki.winki.chronicle.chronicle",
+      "sha256_cert_fingerprints": ["3C:BE:48:AB:27:4F:5E:42:D5:1B:59:36:D0:81:F9:EC:9B:19:D1:78:03:12:51:94:5E:34:18:8F:6E:DB:F8:C0"]
+    }
+  }
+]

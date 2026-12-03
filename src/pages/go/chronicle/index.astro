@@ -14,6 +14,27 @@
  *     改目录名会改变二维码里的 URL，已生成 / 已印刷的二维码会失效。
  *   - 该页是跳转壳而非内容页：自带 noindex,nofollow，且 src/utils/seo-policy.ts 已将 /go/ 排除出 sitemap。
  *   - 不依赖站点 Layout（无 header/footer/GA），保证扫码后最快跳转。
+ *
+ * 引流阶段规划（Task Starter → Chronicle）：
+ *
+ *   第一阶段（已上线）：只做「装 App」的引流，不唤起 App。
+ *     - 二维码 → 本页 → 按 UA 跳 App Store / Google Play。
+ *     - 邮件 → 正文里带双商店链接（UTM: utm_source=free_tool, utm_medium=email|qr）。
+ *     - 无需 Universal Link / App Link，因此 public/.well-known/ 下的两个文件暂不参与本阶段功能。
+ *
+ *   第二阶段（待办，用户确认"用得多再做"）：
+ *     - 目标：深链 `https://winki.win/chronicle/add?title=...` 直接唤起 Chronicle，
+ *       并让 App 读取参数、生成「待用户确认的 todo」。
+ *     - Web 端已完成（2026-12-03）：apple-app-site-association 填好
+ *       appID = D2FLL9428J.wiki.winki.Chronicle；assetlinks.json 填好包名
+ *       wiki.winki.chronicle.chronicle 与 Play 签名证书 SHA-256。
+ *       文件已就位，App 端一上线即可生效，Web 侧无需再改。
+ *     - App 端待办：iOS 勾选 associated domains `applinks:winki.win`；
+ *       Android 在 manifest 加 intent-filter（host=winki.win，pathPrefix=/chronicle/add，autoVerify=true）；
+ *       两边都要实现 `/chronicle/add` 路由解析 query 并给出确认 UI。
+ *     - 唤起失败兜底（已完成）：public/_redirects 里 `/chronicle/add* → /go/chronicle/ 302`。
+ *       装了 App 时系统层拦截请求，规则不生效；没装则落到本页按 UA 跳商店。
+ *       用 302 不用 301，避免浏览器永久缓存后，用户装了 App 也再进不去。
  */
 const ios =
   'https://apps.apple.com/us/app/chronicle-journal-calendar/id6756258484?utm_source=free_tool&utm_medium=qr&utm_campaign=task_starter&utm_content=chronicle';

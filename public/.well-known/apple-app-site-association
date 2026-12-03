@@ -1,0 +1,19 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["D2FLL9428J.wiki.winki.Chronicle"],
+        "components": [
+          {
+            "/": "/chronicle/add",
+            "comment": "Phase 2 (deferred): opens Chronicle with a prefilled task from Task Starter"
+          },
+          {
+            "/": "/chronicle/add/*",
+            "comment": "Phase 2 (deferred): same deep link with query params"
+          }
+        ]
+      }
+    ]
+  }
+}

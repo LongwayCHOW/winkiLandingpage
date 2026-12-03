@@ -5,6 +5,11 @@
 # Flip Timer
 /flip-timer-sensor-story/ /flip-timer-user-story/ 301
 /flip-timer-team-notes/ /flip-timer-user-story/ 301
+# Chronicle 深链兜底：装了 App 时 Universal Link / App Link 在系统层拦截，不会走到这里；
+# 没装 App 才会落到本规则，转到安装落地页（按 UA 跳商店）。
+# 必须用 302 而不是 301：301 会被浏览器永久缓存，用户后来装了 App 也再进不去。
+/chronicle/add* /go/chronicle/ 302
+
 # MeowTalkie
 /meowtalkie-team-notes/ /meowtalkie-user-story/ 301
 /meowtalkie-shy-cat-story/ /meowtalkie-user-story/ 301

@@ -53,10 +53,17 @@ function buildBody(task: string, actions: string[]): string {
   );
   lines.push('');
   lines.push(
-    'Time Rung ① with Focus One: https://apps.apple.com/us/app/focus-one-adhd-focus-timer/id6748545171?utm_source=free_tool&utm_medium=email&utm_campaign=task_starter'
+    "Log today's win in Chronicle — iOS: https://apps.apple.com/us/app/chronicle-journal-calendar/id6756258484?utm_source=free_tool&utm_medium=email&utm_campaign=task_starter"
   );
   lines.push(
-    "Log today's win in Chronicle: https://apps.apple.com/us/app/chronicle-journal-calendar/id6756258484?utm_source=free_tool&utm_medium=email&utm_campaign=task_starter"
+    '  Android: https://play.google.com/store/apps/details?id=wiki.winki.chronicle.chronicle&referrer=utm_source%3Dfree_tool%26utm_medium%3Demail%26utm_campaign%3Dtask_starter'
+  );
+  lines.push('');
+  lines.push(
+    'Time Rung ① with Focus One — iOS: https://apps.apple.com/us/app/focus-one-adhd-focus-timer/id6748545171?utm_source=free_tool&utm_medium=email&utm_campaign=task_starter'
+  );
+  lines.push(
+    '  Android: https://play.google.com/store/apps/details?id=wiki.winki.focus_one&referrer=utm_source%3Dfree_tool%26utm_medium%3Demail%26utm_campaign%3Dtask_starter'
   );
   lines.push('');
   lines.push(

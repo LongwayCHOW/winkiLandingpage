@@ -10,7 +10,7 @@ import Layout from '~/layouts/PageLayout.astro';
 import { Icon } from 'astro-icon/components';
 import QRCode from 'qrcode';
 import chronicleLogo from '~/assets/images/post/chronicle/chronicle_logo.png';
-import { getCanonical } from '~/utils/permalinks';
+import { getCanonical, getPermalink } from '~/utils/permalinks';
 
 const metadata = {
   title: 'Task Starter — Break a dreaded task into 5 tiny steps',
@@ -161,16 +161,23 @@ const chronicleQr = await QRCode.toDataURL(new URL('go/chronicle/', Astro.site ?
             class="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-secondary active:scale-95"
             >Save as image</button
           >
-          <a id="ts-qr-link" href="#" class="hidden md:inline-block" target="_blank" rel="noopener">
+          <a
+            id="ts-qr-link"
+            href={getPermalink('/go/chronicle')}
+            class="hidden md:inline-block"
+            target="_blank"
+            rel="noopener"
+          >
             <img
               id="ts-qr"
-              alt="QR code — open this starter ladder on your phone"
+              src={chronicleQr}
+              alt="QR code — scan to install Chronicle on your phone"
               class="h-20 w-20 rounded border border-slate-300 dark:border-slate-700"
             />
           </a>
         </div>
-        <p class="mt-1 text-xs text-slate-500 md:hidden">
-          Tip: scan the QR on desktop to open this ladder on your phone.
+        <p class="mt-1 hidden text-xs text-slate-500 md:block">
+          Tip: scan the QR with your phone to install Chronicle.
         </p>
 
         <!-- Email -->
@@ -263,7 +270,6 @@ const chronicleQr = await QRCode.toDataURL(new URL('go/chronicle/', Astro.site ?
 </Layout>
 
 <script>
-  import QRCode from 'qrcode';
   import { breakdown, renderText, type StarterResult } from '~/utils/tools/task-starter/engine';
 
   const track = (name: string, params: Record<string, unknown> = {}) => {
@@ -336,7 +342,6 @@ const chronicleQr = await QRCode.toDataURL(new URL('go/chronicle/', Astro.site ?
     current = result;
     resultEl.dataset.task = taskLabel ?? result.task;
     resultEl.dataset.rendered = renderText(result);
-    generateQr();
     renderHistory();
   };
 
@@ -548,18 +553,6 @@ const chronicleQr = await QRCode.toDataURL(new URL('go/chronicle/', Astro.site ?
     a.click();
     track('share_card_download', { tool: 'task-starter' });
   });
-
-  // QR of current shared URL (desktop only)
-  const generateQr = async () => {
-    if (!current) return;
-    try {
-      const dataUrl = await QRCode.toDataURL(location.origin + sharableUrl(current), { width: 160, margin: 1 });
-      ($('ts-qr') as HTMLImageElement).src = dataUrl;
-      ($('ts-qr-link') as HTMLAnchorElement).href = location.origin + sharableUrl(current);
-    } catch {
-      /* QR is best-effort */
-    }
-  };
 
   // Email form
   $('ts-email-form').addEventListener('submit', async (e) => {

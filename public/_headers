@@ -1,2 +1,11 @@
 /_astro/*
   Cache-Control: public, max-age=31536000, immutable
+
+# Universal Links（iOS）要求该文件以 application/json 返回，且不得重定向
+/.well-known/apple-app-site-association
+  Content-Type: application/json
+  Cache-Control: public, max-age=3600
+
+/.well-known/assetlinks.json
+  Content-Type: application/json
+  Cache-Control: public, max-age=3600
