@@ -195,6 +195,7 @@ const metadata = {
 - 站点 `site` 配置在 `astro.config.ts` 和 `src/config.yaml` 中都有定义；以 `src/config.yaml` 为准（由 integration 最终注入到 Astro 配置中）。
 - 博客 permalink 为 `/%slug%`，即文章直接挂在根路径下，修改前请评估对 SEO 的影响。
 - GA4 ID 在 `src/config.yaml`，加载与单次初始化在 `Analytics.astro`，页面及转换事件在 `ConversionEvents.astro`。使用标准异步加载，不启用 Partytown；客户端回退测试发现过代理错误。后台需核验增强型衡量的历史记录页面浏览设置，避免与显式 `page_view` 重复。
+- **全站埋点表：`docs/analytics_events.md` 是 GA4 事件的唯一登记处**。新增事件/参数必须先登记再实现；实现收口统一在 `ConversionEvents.astro` 的 `track()` helper（自动附 `source_page`）。商店链接点击复用 `download_click` + UTM 参数，不另造事件。
 - 当前产品为九款：AiTrans 与 VocalTrans 是开发者确认的独立 App，不得合并或互相重定向。
 - 软件与 FAQ schema 已存在；普通 App 站不承诺 FAQ 富结果。评分、价格、功能必须有真实来源；未知价格不默认填 0。
 - SEO 状态以 `docs/seo_remediation_todo_2026_10_23.md` 为准；2026-10-23 诊断是历史基线，不重复执行已验收项。

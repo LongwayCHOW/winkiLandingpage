@@ -1,0 +1,629 @@
+---
+/**
+ * 任务起步器 — /tools/task-starter/
+ * 目标：把用户拖延的任务拆成 5 级「起步阶梯」，第 1 级只需 2 分钟。
+ * 数据流：表单提交 → engine.ts 匹配类目/提取任务/生成阶梯 → 页面渲染；
+ *         历史存 localStorage；分享图用 canvas；邮件走 functions/api/send-result.ts；
+ *         Chronicle 下载二维码指向 /go/chronicle/（UA 自动分流双商店）。
+ */
+import Layout from '~/layouts/PageLayout.astro';
+import { Icon } from 'astro-icon/components';
+import QRCode from 'qrcode';
+import chronicleLogo from '~/assets/images/post/chronicle/chronicle_logo.png';
+import { getCanonical } from '~/utils/permalinks';
+
+const metadata = {
+  title: 'Task Starter — Break a dreaded task into 5 tiny steps',
+  ignoreTitleTemplate: true,
+  description:
+    'Type the task you have been putting off. Get a 5-rung starter ladder: a 2-minute first step, permission to do it badly, and permission to stop. Free, no sign-up.',
+  canonical: String(getCanonical('/tools/task-starter/')),
+};
+
+const faqs = [
+  {
+    q: 'Is Task Starter free?',
+    a: 'Yes. No account, no paywall, no ads. It runs entirely in your browser.',
+  },
+  {
+    q: 'Where is my data stored?',
+    a: 'Your last 5 breakdowns stay in your browser’s local storage. Nothing is uploaded to a server unless you ask us to email a card to you.',
+  },
+  {
+    q: 'Why only 5 steps, and why is the first one so small?',
+    a: 'Because starting is the hard part. Rung 1 is pure preparation — you are allowed to stop after it and still call today a win.',
+  },
+];
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'WebApplication',
+      name: 'Task Starter',
+      applicationCategory: 'UtilitiesApplication',
+      operatingSystem: 'Any (web browser)',
+      url: metadata.canonical,
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      description: metadata.description,
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: faqs.map((f) => ({
+        '@type': 'Question',
+        name: f.q,
+        acceptedAnswer: { '@type': 'Answer', text: f.a },
+      })),
+    },
+  ],
+};
+
+const focusOne = {
+  ios: 'https://apps.apple.com/us/app/focus-one-adhd-focus-timer/id6748545171?utm_source=free_tool&utm_medium=web&utm_campaign=task_starter&utm_content=focus_one',
+  android:
+    'https://play.google.com/store/apps/details?id=wiki.winki.focus_one&referrer=utm_source%3Dfree_tool%26utm_medium%3Dweb%26utm_campaign%3Dtask_starter%26utm_content%3Dfocus_one',
+};
+const chronicle = {
+  ios: 'https://apps.apple.com/us/app/chronicle-journal-calendar/id6756258484?utm_source=free_tool&utm_medium=web&utm_campaign=task_starter&utm_content=chronicle',
+  android:
+    'https://play.google.com/store/apps/details?id=wiki.winki.chronicle.chronicle&referrer=utm_source%3Dfree_tool%26utm_medium%3Dweb%26utm_campaign%3Dtask_starter%26utm_content%3Dchronicle',
+};
+
+// One QR for both stores: it points at a tiny page that sniffs the phone OS
+// and forwards to the right store. Rendered at build time — no runtime JS.
+const chronicleQr = await QRCode.toDataURL(new URL('go/chronicle/', Astro.site ?? 'https://winki.win').href, {
+  width: 240,
+  margin: 1,
+});
+---
+
+<Layout metadata={metadata}>
+  <script is:inline type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+
+  <section class="px-4 py-12 md:px-8 md:py-16">
+    <div class="mx-auto max-w-3xl">
+      <p class="mb-2 text-sm font-semibold uppercase tracking-wide text-primary">
+        Free tool · no sign-up
+      </p>
+      <h1 class="text-3xl font-bold md:text-4xl">Break a dreaded task into 5 tiny steps</h1>
+      <p class="mt-3 text-lg text-slate-600 dark:text-slate-400">
+        Type the thing you have been putting off. You get a starter ladder whose first rung takes 2 minutes — and you
+        are allowed to stop after it.
+      </p>
+
+      <!-- Input -->
+      <div id="ts-input-wrap" class="mt-8">
+        <label for="ts-input" class="mb-2 block text-sm font-medium">What have you been putting off?</label>
+        <form id="ts-input-form" class="flex flex-col gap-3 sm:flex-row">
+          <input
+            id="ts-input"
+            type="text"
+            maxlength="50"
+            placeholder="e.g. clean out my garage and call mom"
+            class="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-base dark:border-slate-700 dark:bg-slate-900"
+          />
+          <button
+            id="ts-go"
+            type="submit"
+            class="shrink-0 rounded-lg bg-primary px-8 py-3 text-base font-semibold text-white shadow-sm transition hover:bg-secondary active:scale-95"
+          >
+            Break it down →
+          </button>
+        </form>
+        <p id="ts-input-hint" class="mt-2 hidden text-sm text-red-600 dark:text-red-400">
+          Type a few words first — anything works.
+        </p>
+      </div>
+
+      <!-- No match -->
+      <div
+        id="ts-nomatch"
+        class="mt-8 hidden rounded-xl border border-amber-300 bg-amber-50 p-5 dark:border-amber-700 dark:bg-amber-950"
+      >
+        <p class="font-medium">I’m still learning to break this one down — check back soon.</p>
+        <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
+          Try naming it with an action verb: “clean the garage”, “reply to Sam”, “study chapter 4”.
+        </p>
+      </div>
+
+      <!-- Result -->
+      <span id="ladder"></span>
+      <div id="ts-result" class="mt-8 hidden">
+        <p id="ts-checkup" class="rounded-xl bg-slate-100 p-4 text-sm dark:bg-slate-800"></p>
+        <div class="mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+          <p class="inline-flex items-center gap-2 font-semibold">
+            <Icon name="tabler:clipboard-list" class="h-5 w-5 text-primary" />
+            Starter ladder — finish Rung 1 and today is a win
+          </p>
+          <ol id="ts-rungs" class="mt-3 text-sm"></ol>
+          <hr class="mt-8 border-t border-slate-200 dark:border-slate-700" />
+          <p id="ts-done" class="mt-6 text-sm text-slate-600 dark:text-slate-400"></p>
+          <div class="mt-4 space-y-2 text-sm">
+            <p id="ts-pitfall"></p>
+            <p id="ts-unstick"></p>
+            <p id="ts-reward"></p>
+            <p id="ts-encourage" class="font-medium"></p>
+          </div>
+        </div>
+
+        <!-- Actions -->
+        <div class="mt-6 flex flex-wrap gap-3">
+          <button
+            id="ts-copy"
+            type="button"
+            class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+            >Copy all</button
+          >
+          <button
+            id="ts-share"
+            type="button"
+            data-logo={chronicleLogo.src}
+            class="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-secondary active:scale-95"
+            >Save as image</button
+          >
+          <a id="ts-qr-link" href="#" class="hidden md:inline-block" target="_blank" rel="noopener">
+            <img
+              id="ts-qr"
+              alt="QR code — open this starter ladder on your phone"
+              class="h-20 w-20 rounded border border-slate-300 dark:border-slate-700"
+            />
+          </a>
+        </div>
+        <p class="mt-1 text-xs text-slate-500 md:hidden">
+          Tip: scan the QR on desktop to open this ladder on your phone.
+        </p>
+
+        <!-- Email -->
+        <hr class="my-12 border-t border-slate-200 dark:border-slate-800" />
+        <div class="rounded-xl border border-slate-200 p-5 dark:border-slate-700">
+          <p class="inline-flex items-center gap-2 font-semibold">
+            <Icon name="tabler:mail" class="h-5 w-5 text-primary" />
+            Email this ladder to my phone
+          </p>
+          <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            One starter card, from support@winki.win. Plain text, no newsletter spam — unsubscribe anytime.
+          </p>
+          <form id="ts-email-form" class="mt-3 flex flex-col gap-3 sm:flex-row">
+            <input
+              id="ts-email"
+              type="email"
+              required
+              placeholder="you@example.com"
+              class="w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+            />
+            <button
+              type="submit"
+              class="shrink-0 rounded-lg bg-primary px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-secondary active:scale-95"
+              >Send it →</button
+            >
+          </form>
+          <p id="ts-email-msg" class="mt-2 hidden text-sm"></p>
+        </div>
+
+        <!-- Store CTA -->
+        <div class="mt-6 flex flex-wrap gap-3 text-sm">
+          <span class="self-center text-slate-600 dark:text-slate-400">Time Rung ①:</span>
+          <a href={focusOne.ios} target="_blank" rel="noopener" class="underline hover:no-underline">Focus One (iOS)</a>
+          <a href={focusOne.android} target="_blank" rel="noopener" class="underline hover:no-underline"
+            >Focus One (Android)</a
+          >
+        </div>
+        <div class="mt-2 flex flex-wrap gap-3 text-sm">
+          <span class="self-center text-slate-600 dark:text-slate-400">Log today’s win:</span>
+          <a href={chronicle.ios} target="_blank" rel="noopener" class="underline hover:no-underline">Chronicle (iOS)</a
+          >
+          <a href={chronicle.android} target="_blank" rel="noopener" class="underline hover:no-underline"
+            >Chronicle (Android)</a
+          >
+        </div>
+        <div
+          class="mt-3 hidden items-center gap-4 rounded-xl border border-slate-200 p-4 dark:border-slate-700 md:flex"
+        >
+          <img
+            src={chronicleQr}
+            alt="QR code — scan to download Chronicle on iPhone or Android"
+            width="112"
+            height="112"
+            class="h-28 w-28 rounded border border-slate-200 bg-white dark:border-slate-700"
+          />
+          <div class="text-sm">
+            <p class="font-medium">Scan to install Chronicle</p>
+            <p class="mt-1 text-slate-600 dark:text-slate-400">
+              One code for both stores — we open the App Store on iPhone and Google Play on Android.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- History drawers -->
+      <div id="ts-history" class="mt-12 hidden border-t border-slate-200 pt-12 dark:border-slate-800">
+        <p class="inline-flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-400">
+          <Icon name="tabler:history" class="h-4 w-4" />
+          Your last ladders
+        </p>
+        <div id="ts-history-tabs" class="mt-2 flex flex-wrap gap-2"></div>
+      </div>
+
+      <!-- FAQ -->
+      <div class="mt-14 border-t border-slate-200 pt-8 dark:border-slate-800">
+        <h2 class="text-xl font-bold">FAQ</h2>
+        <div class="mt-4 space-y-4">
+          {
+            faqs.map((f) => (
+              <div>
+                <p class="font-semibold">{f.q}</p>
+                <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">{f.a}</p>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<script>
+  import QRCode from 'qrcode';
+  import { breakdown, renderText, type StarterResult } from '~/utils/tools/task-starter/engine';
+
+  const track = (name: string, params: Record<string, unknown> = {}) => {
+    window.dispatchEvent(new CustomEvent('winki:tool-event', { detail: { name, params } }));
+  };
+
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+  const inputEl = $<HTMLInputElement>('ts-input');
+  const formEl = $<HTMLFormElement>('ts-input-form');
+  const resultEl = $('ts-result');
+  const nomatchEl = $('ts-nomatch');
+  const hintEl = $('ts-input-hint');
+
+  let current: StarterResult | null = null;
+
+  const RATE_KEY = 'ts_rate_times';
+  const HISTORY_KEY = 'ts_history';
+  const MAX_PER_HOUR = 5;
+  const HISTORY_MAX = 5;
+
+  const rateLimited = (): boolean => {
+    const now = Date.now();
+    const times: number[] = JSON.parse(localStorage.getItem(RATE_KEY) || '[]').filter(
+      (t: number) => now - t < 3600_000
+    );
+    if (times.length >= MAX_PER_HOUR) {
+      track('rate_limited', { tool: 'task-starter' });
+      return true;
+    }
+    return false;
+  };
+  const stampRate = () => {
+    const now = Date.now();
+    const times: number[] = JSON.parse(localStorage.getItem(RATE_KEY) || '[]').filter(
+      (t: number) => now - t < 3600_000
+    );
+    times.push(now);
+    localStorage.setItem(RATE_KEY, JSON.stringify(times));
+  };
+
+  const showResult = (result: StarterResult, taskLabel?: string) => {
+    nomatchEl.classList.add('hidden');
+    resultEl.classList.remove('hidden');
+
+    $('ts-checkup').textContent = `🩺 Task checkup: ${result.checkup} — that’s not laziness.`;
+
+    const rungsEl = $('ts-rungs');
+    rungsEl.innerHTML = '';
+    result.rungs.forEach((r, i) => {
+      const li = document.createElement('li');
+      li.className = 'py-2 first:pt-0 last:pb-0';
+      // textContent everywhere — rung text can come from shared URL params, never use innerHTML (XSS).
+      const label = document.createElement('span');
+      label.className = 'font-semibold';
+      label.textContent = `${i + 1}. ${r.text}`;
+      const meta = document.createElement('span');
+      meta.className = 'text-slate-500';
+      meta.textContent = ` ${r.timing}${r.optional ? ' · optional' : ''}`;
+      li.append(label, meta);
+      rungsEl.appendChild(li);
+    });
+
+    $('ts-done').textContent = `✅ Done when: ${result.doneWhen}`;
+    $('ts-pitfall').textContent = `⚠️ Watch out: ${result.pitfall}`;
+    $('ts-unstick').textContent = `🆘 Stuck? Try: ${result.unstick}`;
+    $('ts-reward').textContent = `🎁 After any rung, treat yourself: ${result.reward}`;
+    $('ts-encourage').textContent = `💬 ${result.encouragement}`;
+
+    current = result;
+    resultEl.dataset.task = taskLabel ?? result.task;
+    resultEl.dataset.rendered = renderText(result);
+    generateQr();
+    renderHistory();
+  };
+
+  const noMatch = () => {
+    nomatchEl.classList.remove('hidden');
+    resultEl.classList.add('hidden');
+  };
+
+  const onGo = () => {
+    const raw = inputEl.value.trim();
+    if (!raw) {
+      hintEl.classList.remove('hidden');
+      inputEl.classList.add('animate-pulse');
+      setTimeout(() => inputEl.classList.remove('animate-pulse'), 800);
+      return;
+    }
+    hintEl.classList.add('hidden');
+
+    if (rateLimited()) {
+      noMatch();
+      nomatchEl.firstElementChild!.textContent =
+        'You have used your 5 breakdowns for this hour. Take a walk — Rung ① is still there when you are back.';
+      return;
+    }
+
+    const result = breakdown(raw);
+    track('decompose_submit', { match_category: result?.categorySlug ?? 'none', input_len: raw.length });
+    if (!result) {
+      noMatch();
+      nomatchEl.firstElementChild!.textContent = 'I’m still learning to break this one down — check back soon.';
+      return;
+    }
+    stampRate();
+    saveHistory(result);
+    showResult(result);
+    history.replaceState(null, '', sharableUrl(result));
+  };
+
+  formEl.addEventListener('submit', (e) => {
+    e.preventDefault();
+    onGo();
+  });
+
+  // URL echo (?t1..t5&m) — shareable result view.
+  const sharableUrl = (result: StarterResult): string => {
+    const p = new URLSearchParams();
+    p.set('m', result.task);
+    result.rungs.forEach((r, i) => p.set(`t${i + 1}`, r.text));
+    return `${location.pathname}?${p.toString()}#ladder`;
+  };
+
+  const tryEcho = () => {
+    const p = new URLSearchParams(location.search);
+    const m = p.get('m');
+    const t = [1, 2, 3, 4, 5].map((i) => p.get(`t${i}`));
+    if (!m || t.some((x) => x === null)) return false;
+    track('tool_view', { tool: 'task-starter', via: 'share' });
+    showResult(
+      {
+        task: m,
+        categoryId: 0,
+        categorySlug: 'shared',
+        checkup: 'Someone shared this starter ladder with you.',
+        doneWhen: 'the rung exists',
+        rungs: t.map((text, i) => ({
+          slot: `S${i + 1}`,
+          text: text!,
+          timing: ['⏱ 2 min', '⏱ 2 min', '⏱ ≤10 min', '⏱ any', '⏱ 1 min'][i],
+          optional: i === 2 || i === 3,
+        })),
+        pitfall: 'Sharing beats doing for someone else — this one is yours now.',
+        unstick: 'Start with rung 1. Two minutes, then you may stop.',
+        reward: 'Screenshot the finished rung. That is the trophy.',
+        encouragement: 'Rung one done = today won.',
+      },
+      m
+    );
+    return true;
+  };
+
+  // Copy all
+  $('ts-copy').addEventListener('click', async () => {
+    const text = resultEl.dataset.rendered;
+    if (!text) return;
+    await navigator.clipboard.writeText(text);
+    $('ts-copy').textContent = 'Copied!';
+    setTimeout(() => ($('ts-copy').textContent = 'Copy all'), 1500);
+  });
+
+  // Share card 1080x1350 — all 5 rungs
+  const wrapText = (ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] => {
+    const words = text.split(' ');
+    const lines: string[] = [];
+    let line = '';
+    for (const word of words) {
+      const test = line ? `${line} ${word}` : word;
+      if (ctx.measureText(test).width > maxWidth && line) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = test;
+      }
+    }
+    if (line) lines.push(line);
+    return lines;
+  };
+
+  const loadImage = (src: string): Promise<HTMLImageElement | null> =>
+    new Promise((resolve) => {
+      if (!src) return resolve(null);
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+
+  $('ts-share').addEventListener('click', async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080;
+    canvas.height = 1350;
+    const ctx = canvas.getContext('2d');
+    if (!ctx || !resultEl.dataset.rendered) return;
+    const rungs = current?.rungs || [];
+    if (!rungs.length) return;
+
+    const logo = await loadImage(($('ts-share') as HTMLButtonElement).dataset.logo || '');
+
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 60px sans-serif';
+    ctx.fillText('Today I only need to start.', 80, 150);
+
+    const task = resultEl.dataset.task || '';
+    ctx.font = '44px sans-serif';
+    ctx.fillStyle = '#a5b4fc';
+    const taskLines = wrapText(ctx, `Task: ${task}`, 920).slice(0, 2);
+    let y = 250;
+    for (const line of taskLines) {
+      ctx.fillText(line, 80, y);
+      y += 56;
+    }
+    y += 6;
+
+    // Fit all 5 rungs above the footer block (Chronicle promo + winki.win).
+    const rungsBottom = 1170;
+    const lineH = 44;
+    const maxLinesPerRung = 3;
+    const gap = 16;
+    const perRung = Math.floor((rungsBottom - y - gap * (rungs.length - 1)) / rungs.length);
+    const rungFontSize = Math.min(34, Math.floor(((perRung - 8) / maxLinesPerRung) * 0.92));
+    ctx.font = `${rungFontSize}px sans-serif`;
+
+    for (let i = 0; i < rungs.length; i++) {
+      const r = rungs[i];
+      const lines = wrapText(ctx, `${i + 1}. ${r.text}`, 920).slice(0, maxLinesPerRung);
+      ctx.fillStyle = i === 0 ? '#34d399' : '#f8fafc';
+      for (const line of lines) {
+        ctx.fillText(line, 80, y);
+        y += lineH;
+      }
+      y += gap;
+    }
+
+    // Chronicle promo row: icon + bold title + tagline, left-aligned above winki.win.
+    const chronicleBaseline = 1240;
+    const iconSize = 46;
+    const textX = 80 + iconSize + 14;
+    const title = 'Chronicle-Journal Calendar';
+    const tagline = ': Your notes. Only you can open them.';
+    const maxTextW = 1000 - textX;
+
+    // Shrink font until title + tagline fit on one line.
+    let fs = 30;
+    const measure = (f: number) => {
+      ctx.font = `bold ${f}px sans-serif`;
+      const tw = ctx.measureText(title).width;
+      ctx.font = `${f}px sans-serif`;
+      const sw = ctx.measureText(tagline).width;
+      return tw + sw;
+    };
+    while (fs > 18 && measure(fs) > maxTextW) fs -= 1;
+
+    if (logo) {
+      ctx.drawImage(logo, 80, chronicleBaseline - iconSize + 12, iconSize, iconSize);
+    } else {
+      ctx.fillStyle = '#6366f1';
+      ctx.beginPath();
+      ctx.arc(80 + iconSize / 2, chronicleBaseline - iconSize / 2 + 12, iconSize / 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = `bold ${fs}px sans-serif`;
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(title, textX, chronicleBaseline);
+    const titleW = ctx.measureText(title).width;
+    ctx.font = `${fs}px sans-serif`;
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText(tagline, textX + titleW, chronicleBaseline);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '28px sans-serif';
+    ctx.fillText('Finish Rung 1 and today is a win · winki.win/tools/task-starter', 80, 1300);
+
+    const a = document.createElement('a');
+    a.download = 'starter-ladder.png';
+    a.href = canvas.toDataURL('image/png');
+    a.click();
+    track('share_card_download', { tool: 'task-starter' });
+  });
+
+  // QR of current shared URL (desktop only)
+  const generateQr = async () => {
+    if (!current) return;
+    try {
+      const dataUrl = await QRCode.toDataURL(location.origin + sharableUrl(current), { width: 160, margin: 1 });
+      ($('ts-qr') as HTMLImageElement).src = dataUrl;
+      ($('ts-qr-link') as HTMLAnchorElement).href = location.origin + sharableUrl(current);
+    } catch {
+      /* QR is best-effort */
+    }
+  };
+
+  // Email form
+  $('ts-email-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = ($('ts-email') as HTMLInputElement).value.trim();
+    const msgEl = $('ts-email-msg');
+    msgEl.classList.remove('hidden');
+    msgEl.textContent = 'Sending…';
+    try {
+      const res = await fetch('/api/send-result', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email,
+          task: resultEl.dataset.task || '',
+          actions: current ? current.rungs.map((r) => `${r.text} ${r.timing}${r.optional ? ' (optional)' : ''}`) : [],
+          lang: 'en',
+        }),
+      });
+      const data = await res.json();
+      const ok = res.ok && data.ok;
+      msgEl.textContent = ok
+        ? 'Sent! Check your inbox (and the spam folder, just in case).'
+        : `Could not send: ${data.reason || 'try again later'}.`;
+      msgEl.className = `mt-2 text-sm ${ok ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`;
+      track('email_submit', { ok, reason: ok ? undefined : data.reason });
+    } catch {
+      msgEl.textContent = 'Network error — try again later.';
+      track('email_submit', { ok: false, reason: 'network' });
+    }
+  });
+
+  // History drawers
+  const loadHistory = (): StarterResult[] => JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+  const saveHistory = (result: StarterResult) => {
+    const list = loadHistory();
+    list.unshift({ ...result, ts: Date.now() } as StarterResult & { ts: number });
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, HISTORY_MAX)));
+  };
+
+  const renderHistory = () => {
+    const list = loadHistory();
+    const wrapEl = $('ts-history');
+    const tabsEl = $('ts-history-tabs');
+    tabsEl.innerHTML = '';
+    if (!list.length) {
+      wrapEl.classList.add('hidden');
+      return;
+    }
+    wrapEl.classList.remove('hidden');
+    list.forEach((item, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = item.task.slice(0, 24) || `#${i + 1}`;
+      btn.className =
+        'rounded-full border border-slate-300 px-3 py-1 text-xs hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800';
+      btn.addEventListener('click', () => showResult(item));
+      tabsEl.appendChild(btn);
+    });
+  };
+
+  // Init
+  if (!tryEcho()) {
+    track('tool_view', { tool: 'task-starter' });
+    renderHistory();
+  }
+</script>

@@ -1,0 +1,129 @@
+---
+/**
+ * 免费工具总览页 — /tools/
+ * 目标：集中展示 Winki 的浏览器端小工具（当前为 Task Starter），承接导航 Free Tools 入口。
+ * 卡片使用相对路径 getPermalink，新增工具时在此追加一张卡片即可。
+ */
+import { Icon } from 'astro-icon/components';
+
+import Layout from '~/layouts/PageLayout.astro';
+import { getCanonical, getPermalink } from '~/utils/permalinks';
+
+const metadata = {
+  title: 'Free Tools — Small helpers that get you moving',
+  ignoreTitleTemplate: true,
+  description:
+    'Free browser-based tools from Winki. Start with Task Starter: turn a task you have been putting off into 5 tiny steps. No sign-up, no AI, nothing to install.',
+  canonical: String(getCanonical('/tools/')),
+};
+
+const faqs = [
+  {
+    q: 'Are Winki free tools really free?',
+    a: 'Yes. Every tool runs in your browser with no account and no paywall.',
+  },
+  {
+    q: 'Do the tools work offline?',
+    a: 'Task Starter works after the page loads. Your breakdowns stay in your browser.',
+  },
+  {
+    q: 'Why only 5 steps, and why is the first one so small?',
+    a: 'Because starting is the hard part. Rung 1 is pure preparation — you may stop after it and still call today a win.',
+  },
+];
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'CollectionPage',
+      name: 'Winki Free Tools',
+      url: metadata.canonical,
+      description: metadata.description,
+      hasPart: {
+        '@type': 'WebApplication',
+        name: 'Task Starter',
+        url: getCanonical('/tools/task-starter/'),
+        applicationCategory: 'UtilitiesApplication',
+        operatingSystem: 'Any (web browser)',
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      },
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: faqs.map((f) => ({
+        '@type': 'Question',
+        name: f.q,
+        acceptedAnswer: { '@type': 'Answer', text: f.a },
+      })),
+    },
+  ],
+};
+---
+
+<Layout metadata={metadata}>
+  <script is:inline type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+
+  <section class="px-4 py-12 md:px-8 md:py-16">
+    <div class="mx-auto max-w-4xl">
+      <p class="mb-2 text-sm font-semibold uppercase tracking-wide text-primary">
+        Free · browser-based · no sign-up
+      </p>
+      <h1 class="text-3xl font-bold md:text-4xl">Free Tools — small helpers that get you moving</h1>
+      <p class="mt-3 max-w-2xl text-lg text-slate-600 dark:text-slate-400">
+        Tiny, honest web tools built by the Winki team. Each one does a single job well: help you start, not plan.
+      </p>
+
+      <div class="mt-10 grid gap-6 sm:grid-cols-2">
+        <!-- Task Starter -->
+        <a
+          href={getPermalink('/tools/task-starter')}
+          class="group rounded-2xl border border-slate-200 p-6 transition hover:border-primary hover:shadow-lg dark:border-slate-700"
+        >
+          <div class="flex items-center justify-between">
+            <Icon name="tabler:stairs" class="h-9 w-9 text-primary" />
+            <span class="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-white">Live</span>
+          </div>
+          <h2 class="mt-4 text-xl font-bold group-hover:text-primary">
+            Task Starter
+          </h2>
+          <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">
+            Type the task you have been putting off. Get a 5-rung starter ladder — first rung takes 2 minutes, and
+            stopping after it still counts as a win.
+          </p>
+          <p class="mt-4 text-sm font-medium text-primary">Break it down →</p>
+        </a>
+
+        <!-- Coming soon -->
+        <div class="rounded-2xl border border-dashed border-slate-300 p-6 opacity-60 dark:border-slate-700">
+          <div class="flex items-center justify-between">
+            <Icon name="tabler:candle" class="h-9 w-9 text-slate-400" />
+            <span
+              class="rounded-full border border-slate-300 px-3 py-1 text-xs font-medium text-slate-500 dark:border-slate-600 dark:text-slate-400"
+              >Coming soon</span
+            >
+          </div>
+          <h2 class="mt-4 text-xl font-bold">One Small Thing</h2>
+          <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">
+            Pick one small thing to do in the next 10 minutes. In the works.
+          </p>
+        </div>
+      </div>
+
+      <!-- FAQ -->
+      <div class="mt-14 border-t border-slate-200 pt-8 dark:border-slate-800">
+        <h2 class="text-xl font-bold">FAQ</h2>
+        <div class="mt-4 space-y-4">
+          {
+            faqs.map((f) => (
+              <div>
+                <p class="font-semibold">{f.q}</p>
+                <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">{f.a}</p>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </div>
+  </section>
+</Layout>

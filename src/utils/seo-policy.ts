@@ -16,5 +16,10 @@ export const isDemoPath = (path: string) => demoPaths.includes(`/${path.split('/
 
 export const includeInSitemap = (page: string) => {
   const path = new URL(page).pathname;
-  return !isDemoPath(path) && !path.startsWith('/tag/') && !/^\/blog\/\d+\/?$/.test(path);
+  return (
+    !isDemoPath(path) &&
+    !path.startsWith('/tag/') &&
+    !path.startsWith('/go/') &&
+    !/^\/blog\/\d+\/?$/.test(path)
+  );
 };

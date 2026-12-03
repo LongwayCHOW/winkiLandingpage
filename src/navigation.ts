@@ -72,12 +72,17 @@ export const headerData = {
       linksAutoLatest: true,
     },
     {
+      text: 'Price',
+      href: getPermalink('/pricing'),
+    },
+    {
       text: 'All apps',
       href: getPermalink('/allApps'),
     },
     {
-      text: 'Price',
-      href: getPermalink('/pricing'),
+      text: 'Free Tools',
+      href: getPermalink('/tools/'),
+      links: [],
     },
     {
       text: 'TravelChina',
@@ -103,6 +108,10 @@ export const footerData = {
         { text: 'VocalTrans', href: getPermalink('/homes/vocaltrans') },
         { text: 'AiTrans', href: getPermalink('/homes/aitrans') },
       ],
+    },
+    {
+      title: 'Free tools',
+      links: [{ text: 'Task Starter', href: getPermalink('/tools/task-starter/') }],
     },
     {
       title: 'Support',
