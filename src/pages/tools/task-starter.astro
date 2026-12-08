@@ -3,7 +3,7 @@
  * 任务起步器 — /tools/task-starter/
  * 目标：把用户拖延的任务拆成 5 级「起步阶梯」，第 1 级只需 2 分钟。
  * 数据流：表单提交 → engine.ts 匹配类目/提取任务/生成阶梯 → 页面渲染；
- *         历史存 localStorage；分享图用 canvas；邮件走 functions/api/send-result.ts；
+ *         历史存 localStorage；分享图用 canvas；邮件走 functions/api/send-email.ts（kind=task-starter）；
  *         Chronicle 下载二维码指向 /go/chronicle/（UA 自动分流双商店）。
  */
 import Layout from '~/layouts/PageLayout.astro';
@@ -562,14 +562,14 @@ const chronicleQr = await QRCode.toDataURL(new URL('go/chronicle/', Astro.site ?
     msgEl.classList.remove('hidden');
     msgEl.textContent = 'Sending…';
     try {
-      const res = await fetch('/api/send-result', {
+      const res = await fetch('/api/send-email', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          kind: 'task-starter',
           email,
           task: resultEl.dataset.task || '',
           actions: current ? current.rungs.map((r) => `${r.text} ${r.timing}${r.optional ? ' (optional)' : ''}`) : [],
-          lang: 'en',
         }),
       });
       const data = await res.json();

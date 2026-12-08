@@ -26,6 +26,20 @@
 
 （商店 CTA 复用 `download_click`，UTM：`utm_source=free_tool&utm_medium=web&utm_campaign=task_starter&utm_content=chronicle/focus_one`）
 
+## Free Tools — Pet the Cat（已登记，随页面一起上线）
+
+| 事件                  | 触发点                             | 关键参数                                                           |
+| --------------------- | ---------------------------------- | ------------------------------------------------------------------ |
+| `tool_view`           | 进入 /tools/pet-the-cat/           | `tool`='pet-the-cat'                                               |
+| `cat_pet_session`     | 完成一次抚摸（按下到抬起位移足够） | `cat`(marmalade/mochi/sesame/miso/nimbus/latte)、`seconds`(会话秒) |
+| `cat_switch`          | 切换猫                             | `cat`                                                              |
+| `purr_toggle`         | 开关呼噜声                         | `on`(true/false)                                                   |
+| `email_submit`        | 提交邮箱（把链接发给自己转发）     | `ok`(true/false)、`reason`(失败原因)                               |
+| `share_card_download` | 生成分享图                         | `tool`='pet-the-cat'                                               |
+
+（MeowTalkie CTA 复用 `download_click`，UTM：`utm_source=free_tool&utm_medium=web&utm_campaign=pet_the_cat&utm_content=meowtalkie`）
+
 ## 修订记录
 
 - 2026-12-02 / 初版 / 收录现有 5 个事件；登记 Task Starter 计划事件
+- 2026-12-06 / 登记 Pet the Cat 事件（复用 `tool_view`、`share_card_download`）

@@ -1,0 +1,2367 @@
+---
+/**
+ * 撸猫小工具 — /tools/pet-the-cat/
+ * 目标：浏览器里摸一只会呼噜的猫，纯前端、零依赖、断网可用。
+ * 实现：真实场景照片 + 真实猫图合成到 Canvas + 像素级毛发位移 +
+ *       WebAudio 合成呼噜声 + localStorage 抚摸计数 + canvas 分享图。
+ * 埋点：winki:tool-event → ConversionEvents.astro，事件已在 docs/analytics_events.md 登记。
+ */
+import Layout from '~/layouts/PageLayout.astro';
+import { Icon } from 'astro-icon/components';
+import { getCanonical, getPermalink } from '~/utils/permalinks';
+
+import sceneLandscape from '~/assets/images/pet-the-cat/scene-landscape.webp';
+import scenePortrait from '~/assets/images/pet-the-cat/scene-portrait.webp';
+import handOpen from '~/assets/images/pet-the-cat/手张开.webp';
+import handGrip from '~/assets/images/pet-the-cat/手握着.webp';
+import catOrange from '~/assets/images/pet-the-cat/cat-orangez.webp';
+import catOrangeTail from '~/assets/images/pet-the-cat/cat-orangez-tail.webp';
+import catBlue from '~/assets/images/pet-the-cat/cat-blue.webp';
+import catBlueTail from '~/assets/images/pet-the-cat/cat-blue-tail.webp';
+import catTuxedo from '~/assets/images/pet-the-cat/cat-tuxedo.webp';
+import catTuxedoTail from '~/assets/images/pet-the-cat/cat-tuxedo-tail.webp';
+import catTabby from '~/assets/images/pet-the-cat/cat-tabby.webp';
+import catTabbyTail from '~/assets/images/pet-the-cat/cat-tabby-tail.webp';
+import catSilver from '~/assets/images/pet-the-cat/cat-silver.webp';
+import catSilverTail from '~/assets/images/pet-the-cat/cat-silver-tail.webp';
+import catSiamese from '~/assets/images/pet-the-cat/cat-siamese.webp';
+import catSiameseTail from '~/assets/images/pet-the-cat/cat-siamese-tail.webp';
+import meowtalkieLogo from '~/assets/images/post/meow-talkie/logo.png';
+import { TAIL_ART, TAIL_NODES } from '~/data/cat-tails';
+
+const metadata = {
+  title: 'Pet the Cat — a tiny purring cat for your break',
+  ignoreTitleTemplate: true,
+  description:
+    'Pet a tiny cat in your browser. Drag across the fur, hear it purr, and watch your pet count grow. Free, no sign-up, nothing to install.',
+  canonical: String(getCanonical('/tools/pet-the-cat/')),
+};
+
+const cats = [
+  {
+    id: 'marmalade',
+    name: 'Marmalade',
+    breed: 'Orange tabby',
+    trait: 'Professional napper',
+    img: catOrange.src,
+    tail: catOrangeTail.src,
+  },
+  {
+    id: 'mochi',
+    name: 'Mochi',
+    breed: 'British blue',
+    trait: 'Calm and round',
+    img: catBlue.src,
+    tail: catBlueTail.src,
+  },
+  {
+    id: 'sesame',
+    name: 'Sesame',
+    breed: 'Tuxedo',
+    trait: 'Casually loud',
+    img: catTuxedo.src,
+    tail: catTuxedoTail.src,
+  },
+  {
+    id: 'miso',
+    name: 'Miso',
+    breed: 'Brown tabby',
+    trait: 'Alley-cat charm',
+    img: catTabby.src,
+    tail: catTabbyTail.src,
+  },
+  {
+    id: 'nimbus',
+    name: 'Nimbus',
+    breed: 'Silver shorthair',
+    trait: 'Soft and steady',
+    img: catSilver.src,
+    tail: catSilverTail.src,
+  },
+  {
+    id: 'latte',
+    name: 'Latte',
+    breed: 'Siamese',
+    trait: 'Talkative and warm',
+    img: catSiamese.src,
+    tail: catSiameseTail.src,
+  },
+];
+
+const pageData = {
+  landscape: sceneLandscape.src,
+  portrait: scenePortrait.src,
+  hand: { open: handOpen.src, grip: handGrip.src },
+  tail: { art: TAIL_ART, nodes: TAIL_NODES },
+  appIcon: meowtalkieLogo.src,
+  cats,
+};
+
+const faqs = [
+  {
+    q: 'Is Pet the Cat free?',
+    a: 'Yes. No account, no ads, no paywall — it runs entirely in your browser tab.',
+  },
+  {
+    q: 'Do I have to install anything?',
+    a: 'No. There is nothing to download: the cat is drawn on a canvas and the purr is synthesized with the Web Audio API.',
+  },
+  {
+    q: 'Does it work on my phone?',
+    a: 'Yes. Touch the cat and drag your finger across the fur. The page stops the browser from scrolling while you pet.',
+  },
+  {
+    q: 'Why is there no purr sound?',
+    a: 'Browsers only allow audio after you interact with the page. Start stroking the cat and the purr fades in; if it is still quiet, check the sound toggle and your device volume.',
+  },
+  {
+    q: 'Does it remember how many pets I gave?',
+    a: 'Yes, but only in your browser’s local storage. Nothing leaves your device, and clearing site data resets the count.',
+  },
+  {
+    q: 'Can I pet a different cat?',
+    a: 'Six cats are available right now — Marmalade, Mochi, Sesame, Miso, Nimbus and Latte. Each keeps its own count.',
+  },
+];
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'WebApplication',
+      name: 'Pet the Cat',
+      applicationCategory: 'GameApplication',
+      operatingSystem: 'Any (web browser)',
+      url: metadata.canonical,
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      description: metadata.description,
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: faqs.map((f) => ({
+        '@type': 'Question',
+        name: f.q,
+        acceptedAnswer: { '@type': 'Answer', text: f.a },
+      })),
+    },
+  ],
+};
+
+// MeowTalkie CTA — 商店点击由 ConversionEvents 全局捕获为 download_click，归因靠 UTM。
+const meowtalkie = {
+  ios: 'https://apps.apple.com/us/app/meowtalkie-talk-to-your-cat/id6752669946?utm_source=free_tool&utm_medium=web&utm_campaign=pet_the_cat&utm_content=meowtalkie',
+  android:
+    'https://play.google.com/store/apps/details?id=wiki.winki.meow_talkie&referrer=utm_source%3Dfree_tool%26utm_medium%3Dweb%26utm_campaign%3Dpet_the_cat%26utm_content%3Dmeowtalkie',
+};
+---
+
+<Layout metadata={metadata}>
+  <script is:inline type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+  <script is:inline type="application/json" id="ptc-data" set:html={JSON.stringify(pageData)} />
+
+  <section class="px-4 py-12 md:px-8 md:py-16">
+    <div class="mx-auto max-w-5xl">
+      <p class="mb-2 text-sm font-semibold uppercase tracking-wide text-primary">
+        Free tool · no sign-up · no downloads
+      </p>
+      <h1 class="text-3xl font-bold md:text-4xl">Pet the cat. Nothing else.</h1>
+      <p class="mt-3 max-w-2xl text-lg text-slate-600 dark:text-slate-400">
+        A palm-sized cat that purrs when you stroke it. Drag across the fur and watch it ripple — that is the whole
+        tool.
+      </p>
+
+      <div class="mt-8 flex flex-col gap-6">
+        <!-- Stage -->
+        <div
+          id="ptc-stage"
+          class="relative overflow-hidden rounded-3xl border border-slate-200 bg-slate-200 shadow-sm dark:border-slate-700 dark:bg-slate-800"
+        >
+          <canvas
+            id="ptc-canvas"
+            class="block aspect-[768/1376] w-full cursor-grab touch-none select-none md:aspect-[1376/768]"
+            role="img"
+            aria-label="A cat lying on a sunlit cushion. Drag across it to stroke the fur."
+          >
+            A cat lying on a sunlit cushion that you can pet by dragging across it.
+          </canvas>
+          <canvas id="ptc-hearts" class="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true"
+          ></canvas>
+
+          <div class="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-4">
+            <div class="rounded-full bg-white/70 px-3 py-1 text-xs font-semibold text-slate-700 backdrop-blur">
+              <span id="ptc-name">Marmalade</span>
+            </div>
+            <div
+              id="ptc-purr"
+              class="hidden rounded-full bg-emerald-500/90 px-3 py-1 text-xs font-semibold text-white backdrop-blur"
+            >
+              purring…
+            </div>
+          </div>
+
+          <div
+            id="ptc-hint"
+            class="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center transition-opacity duration-500"
+          >
+            <span
+              class="inline-flex items-center gap-2 rounded-full bg-slate-900/75 px-4 py-2 text-sm font-medium text-white backdrop-blur"
+            >
+              <Icon name="tabler:hand-stop" class="h-4 w-4" />
+              Drag across the cat
+            </span>
+          </div>
+        </div>
+
+        <!-- Controls, below the stage -->
+        <div class="grid gap-4">
+          <div class="rounded-2xl border border-slate-200 p-5 dark:border-slate-700">
+            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Pick a cat</p>
+            <div class="mt-4 grid grid-cols-3 gap-x-3 gap-y-6 sm:grid-cols-6">
+              {
+                cats.map((cat) => (
+                  <button
+                    type="button"
+                    data-cat={cat.id}
+                    aria-pressed="false"
+                    class="ptc-cat-btn group flex flex-col items-center text-center"
+                  >
+                    <span class="block h-16 w-16 overflow-hidden rounded-full border-2 border-transparent bg-orange-50 opacity-60 grayscale transition duration-200 group-aria-pressed:scale-105 group-aria-pressed:border-primary group-aria-pressed:opacity-100 group-aria-pressed:grayscale-0 dark:bg-slate-800">
+                      <img
+                        src={cat.img}
+                        alt=""
+                        width="64"
+                        height="64"
+                        loading="lazy"
+                        decoding="async"
+                        class="h-full w-full scale-[4] object-contain"
+                      />
+                    </span>
+                    <span class="mt-2 block text-sm font-semibold leading-tight group-aria-pressed:text-primary">
+                      {cat.name}
+                    </span>
+                    <span class="mt-1 block text-xs leading-tight text-slate-500 dark:text-slate-400">{cat.breed}</span>
+                    <span class="mt-0.5 block text-xs leading-tight text-slate-500 dark:text-slate-400">
+                      {cat.trait}
+                    </span>
+                  </button>
+                ))
+              }
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <button
+              id="ptc-sound"
+              type="button"
+              aria-pressed="true"
+              class="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium transition hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+            >
+              <Icon name="tabler:volume-2" class="h-4 w-4" />
+              <span>Sound on</span>
+            </button>
+            <button
+              id="ptc-share"
+              type="button"
+              class="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-secondary active:scale-95"
+            >
+              <Icon name="tabler:download" class="h-4 w-4" />
+              Save pet card
+            </button>
+          </div>
+
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            The purr is generated live in your browser — no audio file, nothing downloaded.
+          </p>
+        </div>
+      </div>
+
+      <!-- How it works -->
+      <div class="mt-14 grid gap-4 sm:grid-cols-3">
+        <div class="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
+          <Icon name="tabler:paw" class="h-5 w-5 text-primary" />
+          <p class="mt-2 text-sm font-semibold">Stroke, don’t click</p>
+          <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Drag across the cat. The fur follows your finger and springs back when you let go.
+          </p>
+        </div>
+        <div class="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
+          <Icon name="tabler:volume-2" class="h-5 w-5 text-primary" />
+          <p class="mt-2 text-sm font-semibold">Live purr</p>
+          <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            A soft purr fades in while you stroke and out when you stop. Toggle it off anytime.
+          </p>
+        </div>
+        <div class="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
+          <Icon name="tabler:device-mobile" class="h-5 w-5 text-primary" />
+          <p class="mt-2 text-sm font-semibold">Phone friendly</p>
+          <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Works with a finger. No account, no upload — your pet count stays on your device.
+          </p>
+        </div>
+      </div>
+
+      <!-- Email -->
+      <div class="mt-10 rounded-xl border border-slate-200 p-5 dark:border-slate-700">
+        <p class="inline-flex items-center gap-2 font-semibold">
+          <Icon name="tabler:mail" class="h-5 w-5 text-primary" />
+          Email myself this page to forward
+        </p>
+        <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
+          We send the link from support@winki.win so you can pass it to a friend. One email, no newsletter.
+        </p>
+        <form id="ptc-email-form" class="mt-3 flex flex-col gap-3 sm:flex-row">
+          <input
+            id="ptc-email"
+            type="email"
+            required
+            placeholder="you@example.com"
+            class="w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+          />
+          <button
+            type="submit"
+            class="shrink-0 rounded-lg bg-primary px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-secondary active:scale-95"
+            >Send it →</button
+          >
+        </form>
+        <p id="ptc-email-msg" class="mt-2 hidden text-sm"></p>
+      </div>
+
+      <!-- MeowTalkie CTA -->
+      <div
+        class="mt-10 flex flex-col gap-4 rounded-2xl border border-slate-200 p-6 dark:border-slate-700 sm:flex-row sm:items-center"
+      >
+        <div class="flex-1">
+          <p class="inline-flex items-center gap-2 text-sm font-semibold">
+            <Icon name="tabler:paw" class="h-4 w-4 text-primary" />
+            Like cats more than screens?
+          </p>
+          <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            MeowTalkie is a cat soundboard for playful humans — not a translator, just fun. Free to try.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2 text-sm">
+          <a
+            href={meowtalkie.ios}
+            target="_blank"
+            rel="noopener"
+            class="rounded-lg border border-slate-300 px-3 py-1.5 font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+            >iOS</a
+          >
+          <a
+            href={meowtalkie.android}
+            target="_blank"
+            rel="noopener"
+            class="rounded-lg border border-slate-300 px-3 py-1.5 font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+            >Android</a
+          >
+          <a
+            href={getPermalink('/homes/meowtalkie')}
+            class="rounded-lg bg-primary px-3 py-1.5 font-semibold text-white hover:bg-secondary">See MeowTalkie →</a
+          >
+        </div>
+      </div>
+
+      <!-- FAQ -->
+      <div class="mt-14 border-t border-slate-200 pt-8 dark:border-slate-800">
+        <h2 class="text-xl font-bold">FAQ</h2>
+        <div class="mt-4 space-y-4">
+          {
+            faqs.map((f) => (
+              <div>
+                <p class="font-semibold">{f.q}</p>
+                <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">{f.a}</p>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<script>
+  type CatId = 'marmalade' | 'mochi' | 'sesame' | 'miso' | 'nimbus' | 'latte';
+
+  interface Cat {
+    id: CatId;
+    name: string;
+    breed: string;
+    trait: string;
+    img: string;
+    tail: string;
+  }
+
+  interface Stats {
+    cats: Record<CatId, number>;
+    total: number;
+  }
+
+  interface Heart {
+    x: number;
+    y: number;
+    vy: number;
+    drift: number;
+    life: number;
+    size: number;
+    seed: number;
+  }
+
+  type Layout = 'landscape' | 'portrait';
+
+  const pageData = JSON.parse(document.getElementById('ptc-data')?.textContent || '{}') as {
+    landscape: string;
+    portrait: string;
+    hand: { open: string; grip: string };
+    tail: {
+      art: { w: number; h: number; x: number };
+      nodes: { x: number; y: number; wl: number; wr: number }[];
+    };
+    appIcon: string;
+    cats: Cat[];
+  };
+  const CATS: Cat[] = pageData.cats;
+  const TAIL_ART = pageData.tail.art;
+  const TAIL_NODES = pageData.tail.nodes;
+  const SCENES: Record<Layout, string> = { landscape: pageData.landscape, portrait: pageData.portrait };
+  const HAND_OPEN_SRC = pageData.hand.open;
+  const HAND_GRIP_SRC = pageData.hand.grip;
+  const APP_ICON_SRC = pageData.appIcon;
+
+  // 猫在场景中的落点（相对场景的比例，来源于对齐校准）
+  const PLACEMENT: Record<Layout, { catW: number; left: number; bodyBottom: number }> = {
+    landscape: { catW: 0.349, left: 0.322, bodyBottom: 0.667 },
+    portrait: { catW: 0.599, left: 0.189, bodyBottom: 0.589 },
+  };
+  // 猫身底边在猫图高度中的位置（素材留白 + 接触阴影）
+  const BODY_BOTTOM_IN_IMAGE = 405 / 459;
+  // 视觉缩放：场景 2x（居中裁切）、猫 4x（手势尺寸见 HAND_ART_W）
+  const SCENE_ZOOM = 1.5;
+  const CAT_ZOOM = 2;
+
+  const STORAGE_KEY = 'ptc_stats_v1';
+  const SOUND_KEY = 'ptc_sound_on';
+
+  const track = (name: string, params: Record<string, unknown> = {}) => {
+    window.dispatchEvent(new CustomEvent('winki:tool-event', { detail: { name, params } }));
+  };
+
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+  const canvas = $<HTMLCanvasElement>('ptc-canvas');
+  const heartsCanvas = $<HTMLCanvasElement>('ptc-hearts');
+  const heartsCtx = heartsCanvas.getContext('2d');
+
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, premultipliedAlpha: false });
+  const ctx = gl ? null : canvas.getContext('2d');
+  if (!gl && !ctx) throw new Error('Canvas unavailable');
+
+  const nameEl = $('ptc-name');
+  const purrBadge = $('ptc-purr');
+  const hintEl = $('ptc-hint');
+  const soundBtn = $<HTMLButtonElement>('ptc-sound');
+
+  // ---------- 状态 ----------
+
+  const loadStats = (): Stats => {
+    const empty: Stats = {
+      cats: { marmalade: 0, mochi: 0, sesame: 0, miso: 0, nimbus: 0, latte: 0 },
+      total: 0,
+    };
+    try {
+      const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') as Partial<Stats> | null;
+      if (!raw || typeof raw !== 'object') return empty;
+      return {
+        total: Number(raw.total) || 0,
+        cats: {
+          marmalade: Number(raw.cats?.marmalade) || 0,
+          mochi: Number(raw.cats?.mochi) || 0,
+          sesame: Number(raw.cats?.sesame) || 0,
+          miso: Number(raw.cats?.miso) || 0,
+          nimbus: Number(raw.cats?.nimbus) || 0,
+          latte: Number(raw.cats?.latte) || 0,
+        },
+      };
+    } catch {
+      return empty;
+    }
+  };
+
+  const stats = loadStats();
+  const saveStats = () => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
+    } catch {
+      /* 隐私模式下写入失败时不影响使用 */
+    }
+  };
+
+  const catById = (id: CatId) => CATS.find((c) => c.id === id) ?? CATS[0];
+  let current = CATS[0];
+
+  // ---------- 画布尺寸（横版 / 竖版场景自适应） ----------
+
+  const LAYOUT_SIZE: Record<Layout, { w: number; h: number }> = {
+    landscape: { w: 1376, h: 768 },
+    portrait: { w: 768, h: 1376 },
+  };
+
+  let layout: Layout = window.matchMedia('(min-width: 768px)').matches ? 'landscape' : 'portrait';
+  let W = LAYOUT_SIZE[layout].w;
+  let H = LAYOUT_SIZE[layout].h;
+
+  // 分享图 / WebGL 回退用的 2D 合成画布
+  const baseCanvas = document.createElement('canvas');
+  const baseCtx = baseCanvas.getContext('2d');
+  if (!baseCtx) throw new Error('Canvas 2D unavailable');
+
+  // 猫在画布上的 uv 矩形（y 向下）
+  let catRectUv = { x: 0, y: 0, w: 0, h: 0 };
+  // 尾巴图在画布上的 uv 矩形（与身体同一 700x300 布局的右侧 150px）
+  let tailRectUv = { x: 0, y: 0, w: 0, h: 0 };
+  let readyGL = false;
+
+  const setupSizes = () => {
+    W = LAYOUT_SIZE[layout].w;
+    H = LAYOUT_SIZE[layout].h;
+    canvas.width = W;
+    canvas.height = H;
+    heartsCanvas.width = W;
+    heartsCanvas.height = H;
+    baseCanvas.width = W;
+    baseCanvas.height = H;
+    if (gl) gl.viewport(0, 0, W, H);
+  };
+
+  // ---------- 纹理 & 位移 ----------
+
+  const imgPromises = new Map<string, Promise<HTMLImageElement>>();
+  const loadImage = (src: string) => {
+    let p = imgPromises.get(src);
+    if (!p) {
+      p = new Promise<HTMLImageElement>((resolve, reject) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error(`Failed to load ${src}`));
+        img.src = src;
+      });
+      imgPromises.set(src, p);
+    }
+    return p;
+  };
+
+  // ---------- 手部状态 ----------
+
+  const hand = {
+    x: 0.5,
+    y: 0.5,
+    tx: 0.5,
+    ty: 0.5,
+    dirX: 0,
+    dirY: 0,
+    speed: 0,
+    angle: 0,
+    press: 0,
+    pressVel: 0,
+    vis: 0,
+    amount: 0,
+  };
+
+  // 暗黑模式：跟随站点 <html class="dark">
+  let nightOn = document.documentElement.classList.contains('dark');
+  new MutationObserver(() => {
+    nightOn = document.documentElement.classList.contains('dark');
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  const night = { cur: nightOn ? 1 : 0 };
+
+  // 猫图合成为“身体 550 + 尾巴 150”的 700x300 画布，落点口径保持不变
+  const LAYOUT_W = 700;
+  const LAYOUT_H = 300;
+  const BODY_W = 550;
+  const TAIL_W = 150;
+
+  // 手两态：张开（摸身体）→ 握拳（抓尾巴）；掌/拳的定位锚点与闭合缩放对齐线上口径
+  const HAND_OPEN_ANCHOR = { ax: 0.32, ay: 0.25 };
+  const HAND_GRIP_ANCHOR = { ax: 0.24, ay: 0.2 };
+  const HAND_CLOSED_SCALE = 0.83;
+  // 手图宽度占画布宽比例（线上 handWidth*.5166*.87 = roomW*.3344）
+  const HAND_ART_W = 0.3344;
+
+  // ---------- WebGL2 渲染器（不支持时走 2D 回退） ----------
+
+  const createGLRenderer = (g: WebGL2RenderingContext) => {
+    const VS_QUAD = `#version 300 es
+precision highp float;
+out vec2 vUv;
+void main(){
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  vUv = vec2(p.x, 1.0 - p.y);
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+    const FS_SCENE = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 o;
+uniform sampler2D uScene;
+uniform float uZoom;
+void main(){
+  // 场景按 uZoom 放大并居中裁切
+  vec2 uv = (vUv - 0.5) / uZoom + 0.5;
+  vec3 c = texture(uScene, uv).rgb;
+  c = mix(c, c * c * (3.0 - 2.0 * c), 0.10);
+  o = vec4(c, 1.0);
+}`;
+
+    const VS_CAT = `#version 300 es
+precision highp float;
+in vec2 aCanvas;
+in vec2 aUv;
+in vec2 aComb;
+in float aShade;
+out vec2 vUv;
+out float vShade;
+out float vNap;
+out vec2 vCanvas;
+void main(){
+  vUv = aUv;
+  vShade = aShade;
+  vNap = aComb.x;
+  vCanvas = aCanvas;
+  gl_Position = vec4(aCanvas.x * 2.0 - 1.0, 1.0 - aCanvas.y * 2.0, 0.0, 1.0);
+}`;
+
+    const FS_CAT = `#version 300 es
+precision highp float;
+in vec2 vUv;
+    in float vShade;
+    in float vNap;
+    out vec4 o;
+    uniform sampler2D uCat;
+    void main(){
+      vec4 c = texture(uCat, vUv);
+      if (c.a < 0.004) discard;
+      // 原图边缘带白底残留，反解掉白色衬底避免白边
+      vec3 base = clamp((c.rgb - (1.0 - c.a)) / max(c.a, 0.02), 0.0, 1.0);
+      // 与线上一致：压暗靠 vShade，毛流方向靠 vNap 加一点暖色高光
+      float lit = 0.073 * vShade - 0.027 * vNap + 0.012 * abs(vNap);
+      o = vec4(clamp(base * (1.0 + 0.92 * vShade) + vec3(1.0, 0.96, 0.9) * lit, 0.0, 1.0), c.a);
+    }`;
+
+    const VS_HAND = `#version 300 es
+precision highp float;
+in vec2 aCanvas;
+in vec2 aUv;
+out vec2 vUv;
+void main(){
+  vUv = aUv;
+  gl_Position = vec4(aCanvas.x * 2.0 - 1.0, 1.0 - aCanvas.y * 2.0, 0.0, 1.0);
+}`;
+
+    const FS_HAND = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 o;
+uniform sampler2D uHand;
+uniform sampler2D uHandGrip;
+uniform float uHandVisible, uHandPress, uHandAmount;
+void main(){
+  // 张开 → 握着：混合窗口对齐线上 HandChange 的 smooth((amount-.28)/.48)
+  float m = smoothstep(0.28, 0.76, uHandAmount);
+  vec4 ho = texture(uHand, vUv);
+  vec4 hg = texture(uHandGrip, vUv);
+  vec4 h = mix(ho, hg, m);
+  if (h.a < 0.004) discard;
+  vec3 base = clamp((h.rgb - (1.0 - h.a)) / max(h.a, 0.02), 0.0, 1.0);
+  vec3 c = base * (1.0 - 0.07 * uHandPress);
+  o = vec4(c, h.a * uHandVisible);
+}`;
+
+    const FS_TAIL = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 o;
+uniform sampler2D uTail;
+void main(){
+  vec4 c = texture(uTail, vUv);
+  if (c.a < 0.004) discard;
+  vec3 base = clamp((c.rgb - (1.0 - c.a)) / max(c.a, 0.02), 0.0, 1.0);
+  o = vec4(base, c.a);
+}`;
+
+    // 线上投影：低分辨率剪影层（28%）上采样自带柔边，再整体着深棕色 #382316
+    const VS_SHADOW = `#version 300 es
+precision highp float;
+in vec2 aCanvas;
+out vec2 vUv;
+uniform vec2 uOffset;
+void main(){
+  // FBO 纹理 v=0 在画布底部，需翻转 y；偏移仍按画布方向（正 = 向右下）
+  vUv = vec2(aCanvas.x - uOffset.x, (1.0 - aCanvas.y) + uOffset.y);
+  gl_Position = vec4(aCanvas.x * 2.0 - 1.0, 1.0 - aCanvas.y * 2.0, 0.0, 1.0);
+}`;
+
+    const FS_SHADOW = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 o;
+uniform sampler2D uShadow;
+uniform vec3 uTint;
+uniform float uAlpha;
+uniform float uBlur;
+void main(){
+  if (vUv.x < 0.0 || vUv.x > 1.0 || vUv.y < 0.0 || vUv.y > 1.0) discard;
+  float a = texture(uShadow, vUv).a;
+  if (uBlur > 0.0) {
+    // 十字 5 抽样再扩散一次，uBlur 为 1 个影子纹理像素对应的 uv
+    a = (a * 2.0
+      + texture(uShadow, vUv + vec2(uBlur, 0.0)).a
+      + texture(uShadow, vUv - vec2(uBlur, 0.0)).a
+      + texture(uShadow, vUv + vec2(0.0, uBlur)).a
+      + texture(uShadow, vUv - vec2(0.0, uBlur)).a) / 6.0;
+  }
+  if (a < 0.004) discard;
+  o = vec4(uTint, uAlpha * a);
+}`;
+
+    // 暗黑模式：合成完成后整体压暗（冷蓝夜色）+ 灯下暖光（叠加）
+    const VS_NIGHT = `#version 300 es
+precision highp float;
+in vec2 aCanvas;
+out vec2 vUv;
+void main(){
+  vUv = aCanvas;
+  gl_Position = vec4(aCanvas.x * 2.0 - 1.0, 1.0 - aCanvas.y * 2.0, 0.0, 1.0);
+}`;
+
+    const FS_NIGHT = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 o;
+uniform float uNight;
+uniform vec2 uCenter;
+uniform vec3 uTint;
+uniform float uMode;
+void main(){
+  float d = length((vUv - uCenter) * vec2(1.0, 1.25));
+  float pool = smoothstep(0.62, 0.06, d);
+  float a = uMode < 0.5 ? uNight * (0.74 - 0.56 * pool) : uNight * (0.18 * pool);
+  o = vec4(uTint, a);
+}`;
+
+    const shader = (type: number, src: string) => {
+      const s = g.createShader(type)!;
+      g.shaderSource(s, src);
+      g.compileShader(s);
+      return s;
+    };
+    const program = (vs: string, fs: string) => {
+      const p = g.createProgram()!;
+      g.attachShader(p, shader(g.VERTEX_SHADER, vs));
+      g.attachShader(p, shader(g.FRAGMENT_SHADER, fs));
+      g.linkProgram(p);
+      return p;
+    };
+    const uni = (p: WebGLProgram, n: string) => g.getUniformLocation(p, n);
+
+    const sceneProg = program(VS_QUAD, FS_SCENE);
+    const catProg = program(VS_CAT, FS_CAT);
+    const handProg = program(VS_HAND, FS_HAND);
+    const tailProg = program(VS_HAND, FS_TAIL);
+    const shadowProg = program(VS_SHADOW, FS_SHADOW);
+    const shadowU = {
+      tex: uni(shadowProg, 'uShadow'),
+      tint: uni(shadowProg, 'uTint'),
+      alpha: uni(shadowProg, 'uAlpha'),
+      offset: uni(shadowProg, 'uOffset'),
+      blur: uni(shadowProg, 'uBlur'),
+    };
+    const nightProg = program(VS_NIGHT, FS_NIGHT);
+    const nightU = {
+      night: uni(nightProg, 'uNight'),
+      center: uni(nightProg, 'uCenter'),
+      tint: uni(nightProg, 'uTint'),
+      mode: uni(nightProg, 'uMode'),
+    };
+
+    const sceneU = { scene: uni(sceneProg, 'uScene'), zoom: uni(sceneProg, 'uZoom') };
+    const catU = { cat: uni(catProg, 'uCat') };
+    const handU = {
+      hand: uni(handProg, 'uHand'),
+      grip: uni(handProg, 'uHandGrip'),
+      vis: uni(handProg, 'uHandVisible'),
+      press: uni(handProg, 'uHandPress'),
+      amount: uni(handProg, 'uHandAmount'),
+    };
+    const tailU = { tail: uni(tailProg, 'uTail') };
+
+    const makeTex = (data: TexImageSource | null, w = 1, h = 1) => {
+      const t = g.createTexture()!;
+      g.bindTexture(g.TEXTURE_2D, t);
+      if (data) {
+        g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, data);
+      } else {
+        g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, w, h, 0, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(w * h * 4));
+      }
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+      return t;
+    };
+
+    let sceneTex: WebGLTexture | null = null;
+    let catTex: WebGLTexture | null = null;
+    let tailTex: WebGLTexture | null = null;
+    let handTex: WebGLTexture | null = null;
+    let gripTex: WebGLTexture | null = null;
+    let handW = 1;
+    let handH = 1;
+
+    // 手图四边尺寸（画布分数）：宽度按线上口径占画布宽，高度按手图纵横比
+    const handSize = () => {
+      const hw = HAND_ART_W * (1 - (1 - HAND_CLOSED_SCALE) * hand.amount);
+      const hh = (hw * W * (handH / handW)) / H;
+      return { hw, hh };
+    };
+
+    const handShape = { hx: 0.1, hy: 0.1, ox: 0, oy: 0 };
+
+    // ---------- 猫体顶点网格（CPU 每帧计算形变 + 明暗） ----------
+
+    const NXC = 128; // 横向格子数
+    let VX = 0;
+    let VY = 0;
+    let NV = 0;
+    let idxCount = 0;
+    let baseXY = new Float32Array(0);
+    let napA = new Float32Array(0); // 毛流残留（线上 trail）
+    let raisedA = new Float32Array(0); // 竖毛堆积（线上 raised）
+    let combA = new Float32Array(0); // 顺毛梳痕（线上 combX/combY）
+    let inter = new Float32Array(0); // x, y, shade, combX, combY
+
+    const sceneVao = g.createVertexArray()!;
+    const catVao = g.createVertexArray()!;
+    const tailVao = g.createVertexArray()!;
+    const handVao = g.createVertexArray()!;
+    const posBuf = g.createBuffer()!;
+    const uvBuf = g.createBuffer()!;
+    const idxBuf = g.createBuffer()!;
+    const tailPosBuf = g.createBuffer()!;
+    const tailUvBuf = g.createBuffer()!;
+    const tailIdxBuf = g.createBuffer()!;
+    // 投影层：低分辨率 FBO（线上 shadow canvas = 28%）
+    const shadowVao = g.createVertexArray()!;
+    const shadowBuf = g.createBuffer()!;
+    let shadowTex: WebGLTexture | null = null;
+    let shadowFbo: WebGLFramebuffer | null = null;
+    let shadowW = 0;
+    let shadowH = 0;
+    let tailIdxCount = 0;
+    let tailVerts: Float32Array | null = null; // 画布 uv（每帧写入）
+    let tailArc: Float32Array | null = null; // 0..1 沿中心线的弧长
+    let tailLen: Float32Array | null = null; // 每节骨骼长度
+    let tailRestAng: Float32Array | null = null; // 静止切线角
+    let tailAng: Float32Array | null = null; // 当前角度
+    let tailNodeX: Float32Array | null = null; // 骨骼当前节点位置
+    let tailNodeY: Float32Array | null = null;
+    // 待机甩尾节奏：复刻线上 tailPose 的慢摆动
+    const tailGest = { age: 0.6, duration: 1.44, turn: 0, second: 0 };
+    const tailNewGesture = () => {
+      const seed = Math.random();
+      const sign = Math.random() < 0.32 ? -0.43 : 1;
+      tailGest.age = 0;
+      tailGest.duration = 1.44 + 0.88 * seed;
+      tailGest.turn = sign * (0.19 + 0.1 * seed);
+      tailGest.second = -sign * (0.036 + 0.048 * seed);
+    };
+    const handPosBuf = g.createBuffer()!;
+    const handUvBuf = g.createBuffer()!;
+    const handVerts = new Float32Array(12);
+
+    const bindAttrib = (p: WebGLProgram, name: string, size: number, stride: number, offset: number) => {
+      const loc = g.getAttribLocation(p, name);
+      if (loc < 0) return;
+      g.enableVertexAttribArray(loc);
+      g.vertexAttribPointer(loc, size, g.FLOAT, false, stride, offset);
+    };
+
+    {
+      const quad = new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]);
+      g.bindVertexArray(shadowVao);
+      g.bindBuffer(g.ARRAY_BUFFER, shadowBuf);
+      g.bufferData(g.ARRAY_BUFFER, quad, g.STATIC_DRAW);
+      bindAttrib(shadowProg, 'aCanvas', 2, 0, 0);
+      bindAttrib(nightProg, 'aCanvas', 2, 0, 0);
+      g.bindVertexArray(null);
+    }
+
+    // 把剪影画进 28% 的 FBO（线上 shadow canvas 尺寸）
+    const shadowBegin = () => {
+      const w = Math.max(1, Math.round(W * 0.28));
+      const h = Math.max(1, Math.round(H * 0.28));
+      if (!shadowTex) shadowTex = g.createTexture()!;
+      g.bindTexture(g.TEXTURE_2D, shadowTex);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+      if (w !== shadowW || h !== shadowH) {
+        g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, w, h, 0, g.RGBA, g.UNSIGNED_BYTE, null);
+        shadowW = w;
+        shadowH = h;
+      }
+      if (!shadowFbo) shadowFbo = g.createFramebuffer()!;
+      g.bindFramebuffer(g.FRAMEBUFFER, shadowFbo);
+      g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, shadowTex, 0);
+      g.viewport(0, 0, w, h);
+      g.clearColor(0, 0, 0, 0);
+      g.clear(g.COLOR_BUFFER_BIT);
+    };
+
+    // 上采样回画布：深棕 #382316 + 偏移，柔边来自低分辨率双线性放大
+    const shadowEnd = (offX: number, offY: number, alpha: number, tint: number, spread = 0) => {
+      g.bindFramebuffer(g.FRAMEBUFFER, null);
+      g.viewport(0, 0, W, H);
+      g.bindVertexArray(shadowVao);
+      g.useProgram(shadowProg);
+      g.activeTexture(g.TEXTURE0);
+      g.bindTexture(g.TEXTURE_2D, shadowTex);
+      g.uniform1i(shadowU.tex, 0);
+      g.uniform3f(shadowU.tint, ((tint >> 16) & 255) / 255, ((tint >> 8) & 255) / 255, (tint & 255) / 255);
+      g.uniform1f(shadowU.alpha, alpha);
+      g.uniform2f(shadowU.offset, offX / W, offY / H);
+      g.uniform1f(shadowU.blur, spread / Math.max(1, shadowW));
+      g.drawArrays(g.TRIANGLES, 0, 6);
+    };
+
+    const buildGrid = (catImg: HTMLImageElement) => {
+      const r = catRectUv;
+      VX = NXC + 1;
+      VY = Math.max(17, Math.round((NXC * r.h * H) / (r.w * W))) + 1;
+      NV = VX * VY;
+      baseXY = new Float32Array(NV * 2);
+      napA = new Float32Array(NV);
+      raisedA = new Float32Array(NV);
+      combA = new Float32Array(NV * 2);
+      inter = new Float32Array(NV * 5);
+      metric = (catImg.naturalHeight || 1) / (catImg.naturalWidth || 1);
+      const uvXY = new Float32Array(NV * 2);
+
+      // 用猫图 alpha 裁掉身体外的格子
+      const mc = document.createElement('canvas');
+      mc.width = VX;
+      mc.height = VY;
+      const mctx = mc.getContext('2d');
+      let alpha: Uint8ClampedArray | null = null;
+      if (mctx) {
+        mctx.drawImage(catImg, 0, 0, VX, VY);
+        alpha = mctx.getImageData(0, 0, VX, VY).data;
+      }
+
+      for (let j = 0; j < VY; j++) {
+        const v = j / (VY - 1);
+        for (let i = 0; i < VX; i++) {
+          const k = j * VX + i;
+          const x = r.x + (i / NXC) * r.w;
+          const y = r.y + v * r.h;
+          baseXY[k * 2] = x;
+          baseXY[k * 2 + 1] = y;
+          uvXY[k * 2] = i / NXC;
+          uvXY[k * 2 + 1] = v;
+          inter[k * 5] = x;
+          inter[k * 5 + 1] = y;
+          inter[k * 5 + 2] = 0;
+          inter[k * 5 + 3] = 0;
+          inter[k * 5 + 4] = 0;
+        }
+      }
+
+      const ids: number[] = [];
+      for (let j = 0; j < VY - 1; j++) {
+        for (let i = 0; i < NXC; i++) {
+          const a = j * VX + i;
+          const b = a + 1;
+          const c = a + VX;
+          const d = c + 1;
+          if (alpha) {
+            const am = Math.max(alpha[a * 4 + 3], alpha[b * 4 + 3], alpha[c * 4 + 3], alpha[d * 4 + 3]);
+            if (am < 24) continue;
+          }
+          ids.push(a, c, b, b, c, d);
+        }
+      }
+      idxCount = ids.length;
+
+      g.bindVertexArray(catVao);
+      g.bindBuffer(g.ARRAY_BUFFER, uvBuf);
+      g.bufferData(g.ARRAY_BUFFER, uvXY, g.STATIC_DRAW);
+      bindAttrib(catProg, 'aUv', 2, 0, 0);
+      g.bindBuffer(g.ARRAY_BUFFER, posBuf);
+      g.bufferData(g.ARRAY_BUFFER, inter, g.DYNAMIC_DRAW);
+      bindAttrib(catProg, 'aCanvas', 2, 20, 0);
+      bindAttrib(catProg, 'aShade', 1, 20, 8);
+      bindAttrib(catProg, 'aComb', 2, 20, 12);
+      g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, idxBuf);
+      g.bufferData(g.ELEMENT_ARRAY_BUFFER, new Uint16Array(ids), g.STATIC_DRAW);
+
+      g.bindVertexArray(handVao);
+      g.bindBuffer(g.ARRAY_BUFFER, handUvBuf);
+      g.bufferData(g.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]), g.STATIC_DRAW);
+      bindAttrib(handProg, 'aUv', 2, 0, 0);
+      g.bindBuffer(g.ARRAY_BUFFER, handPosBuf);
+      g.bufferData(g.ARRAY_BUFFER, handVerts, g.DYNAMIC_DRAW);
+      bindAttrib(handProg, 'aCanvas', 2, 0, 0);
+
+      g.bindVertexArray(null);
+    };
+
+    // ---------- 形变物理（复刻 pet-the-cat：tick 弹簧状态 → move 逐顶点位移/明暗 → 毛流） ----------
+
+    let metric = 1; // 猫图 高/宽
+    const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+    const clampN = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
+    const bell2 = (x: number, y: number) => Math.exp(-x * x - y * y);
+    const smooth = (a: number, b: number, x: number) => {
+      const t = clamp01((x - a) / (b - a));
+      return t * t * (3 - 2 * t);
+    };
+    const follow = (v: number, target: number, dt: number, tau: number) => v + (target - v) * -Math.expm1(-dt / tau);
+    const skullAt = (u: number) => 1 - smooth(0.238, 0.353, u);
+
+    const spring = (s: { x: number; v: number }, target: number, dt: number, hz: number, damp: number) => {
+      const n = Math.max(1, Math.ceil(160 * dt));
+      const h = dt / n;
+      const w = 2 * Math.PI * hz;
+      for (let i = 0; i < n; i++) {
+        s.v += (w * w * (target - s.x) - 2 * w * damp * s.v) * h;
+        s.x += h * s.v;
+      }
+    };
+    const SP = {
+      load: { x: 0, v: 0 },
+      bulk: { x: 0, v: 0 },
+      lift: { x: 0, v: 0 },
+      shearX: { x: 0, v: 0 },
+      shearY: { x: 0, v: 0 },
+    };
+    const st = {
+      x: 0.35,
+      y: 0.47,
+      time: 0,
+      held: 0,
+      glide: 0,
+      head: 0,
+      shoulderX: 0,
+      shoulderY: 0,
+      breath: 0,
+      earTurn1: 0,
+      earTurn2: 0,
+      headAngle: 0,
+      headC: 0,
+      headS: 0,
+      nap: 0,
+      dirX: 1,
+      dirY: 0,
+      axisX: 0.54,
+      axisY: 0.84,
+      length: 0.044,
+      width: 0.06,
+      active: false,
+      pads: [] as { u: number; v: number; weight: number; coverage: number }[],
+    };
+
+    // 手图上的着力点（手图归一化坐标，y 向下）
+    const PAD_ANCHORS = [
+      { fx: 0.115, fy: 0.152, weight: 0.18, coverage: 1 },
+      { fx: 0.32, fy: 0.048, weight: 0.18, coverage: 1 },
+      { fx: 0.44, fy: 0.04, weight: 0.18, coverage: 0.95 },
+      { fx: 0.05, fy: 0.24, weight: 0.18, coverage: 0.85 },
+      { fx: 0.2, fy: 0.088, weight: 0.18, coverage: 0.9 },
+      { fx: 0.33, fy: 0.336, weight: 0.5, coverage: 1 },
+    ];
+
+    // 线上 tick：由手的按压/移动驱动弹簧状态
+    const tick = (dt: number) => {
+      const r = catRectUv;
+      const p = clamp01(hand.press);
+      const active = p > 0.025;
+      const u = r.w > 0 ? (hand.x - r.x) / r.w : 0.5;
+      const v = r.h > 0 ? (hand.y - r.y) / r.h : 0.5;
+      const skull = active ? skullAt(u) : 0;
+      const compliance = 1 - 0.34 * skull;
+
+      // 按手的位置/角度摆出着力点
+      const { hw, hh } = handSize();
+      const ca = Math.cos(hand.angle);
+      const sa = Math.sin(hand.angle);
+      const pads: { u: number; v: number; weight: number; coverage: number }[] = [];
+      for (const a of PAD_ANCHORS) {
+        const lx = (a.fx - HAND_OPEN_ANCHOR.ax) * hw;
+        const ly = (a.fy - HAND_OPEN_ANCHOR.ay) * hh;
+        const px = hand.x + lx * ca - ly * sa;
+        const py = hand.y + lx * sa + ly * ca;
+        pads.push({ u: (px - r.x) / r.w, v: (py - r.y) / r.h, weight: a.weight, coverage: a.coverage });
+      }
+
+      // 手的移动速度换算到猫图 uv/秒
+      const sx = r.w > 0 ? (hand.dirX * (hand.speed / 0.6)) / r.w : 0;
+      const sy = r.h > 0 ? (hand.dirY * (hand.speed / 0.6)) / r.h : 0;
+      let pullX = 0;
+      let pullY = 0;
+      if (active) {
+        st.held += dt;
+        st.x = u;
+        st.y = v;
+        // 接触椭圆主轴：掌心 → 指尖中点
+        const palmX = pads[5].u - (pads[1].u + pads[2].u) / 2;
+        const palmY = (pads[5].v - (pads[1].v + pads[2].v) / 2) * metric;
+        const axisLen = Math.hypot(palmX, palmY) || 1;
+        st.axisX = palmX / axisLen;
+        st.axisY = palmY / axisLen;
+        st.length = clampN(axisLen * 0.51, 0.03, 0.066);
+        st.width = clampN(Math.hypot(pads[3].u - pads[4].u, (pads[3].v - pads[4].v) * metric) * 0.43, 0.035, 0.079);
+        st.pads = pads;
+        const vx = clampN(sx, -0.9, 0.9);
+        const vy = clampN(sy, -0.9, 0.9);
+        const speed = Math.hypot(vx, vy);
+        const moving = Math.tanh(6.6 * speed);
+        if (speed > 0.006) {
+          st.dirX = vx / speed;
+          st.dirY = vy / speed;
+        }
+        st.glide = follow(st.glide, moving, dt, 0.071);
+        pullX = 0.04 * moving * st.dirX * p * compliance;
+        pullY = (0.04 * moving * st.dirY * p * compliance) / metric;
+      } else {
+        st.held = 0;
+        st.glide = follow(st.glide, 0, dt, 0.13);
+        st.pads = pads;
+      }
+      spring(SP.shearX, pullX, dt, 4.9, 0.81);
+      spring(SP.shearY, pullY, dt, 4.9, 0.81);
+      st.shoulderX = follow(st.shoulderX, pullX * 0.42, dt, 0.19);
+      st.shoulderY = follow(st.shoulderY, pullY * 0.38, dt, 0.21);
+      st.active = active;
+      st.head = follow(st.head, p * skull, dt, active ? 0.17 : 0.43);
+      spring(SP.load, compliance * (0.77 * Math.pow(p, 0.75) + 0.23 * smooth(0.56, 1, p)), dt, 4.35, 0.83);
+      spring(SP.bulk, compliance * p, dt, 2.65, 0.9);
+      spring(SP.lift, active ? compliance * smooth(0.19, 0.78, st.held) * Math.sqrt(p) : 0, dt, 2.75, 0.87);
+
+      st.time += dt;
+      const t = st.time;
+      st.breath = Math.sin(t * 1.66 - 0.22) + 0.115 * Math.sin(t * 3.32 - 0.51);
+      const flick = Math.max(0, Math.sin(t * 1.018 - 0.71)) ** 36;
+      st.earTurn1 = 0.2 * flick + 0.18 * st.head * bell2((st.x - 0.132) / 0.067, (st.y - 0.33) / 0.11);
+      st.earTurn2 =
+        -0.15 * Math.max(0, Math.sin(t * 0.94 - 1.11)) ** 38 -
+        0.15 * st.head * bell2((st.x - 0.123) / 0.07, (st.y - 0.61) / 0.1);
+      st.headAngle = 0.044 * st.head * clampN((st.y - 0.486) / 0.104, -1, 1) + st.shoulderY * 0.67 + 0.004 * st.breath;
+      st.headC = Math.cos(st.headAngle) - 1;
+      st.headS = Math.sin(st.headAngle);
+      const grainY = clampN((st.y - 0.47) * 2.1, -0.46, 0.46);
+      st.nap = st.glide * clampN(st.dirX + st.dirY * grainY + 0.67 * st.dirY * (1 - Math.abs(st.dirX)), -1, 1);
+    };
+
+    // 线上 weights()：头部 / 胸部 / 双耳权重，travel 为形变传递系数
+    const weights = (x: number, y: number) => {
+      const head = (1 - smooth(0.21, 0.365, x)) * (1 - smooth(0.15, 0.24, Math.abs(y - 0.49)));
+      const chest = bell2((x - 0.365) / 0.167, (y - 0.48) / 0.31);
+      const ear1 = bell2((x - 0.132) / 0.046, (y - 0.331) / 0.078);
+      const ear2 = bell2((x - 0.123) / 0.051, (y - 0.608) / 0.056);
+      return { x, y, head, chest, ear1, ear2, travel: 1 - 0.34 * skullAt(x) };
+    };
+
+    const stepPhysics = (dt: number) => {
+      tick(dt);
+      const s = st;
+      const r = catRectUv;
+      // 毛流回落的几个时间常数（线上 furMesh）
+      const fade = Math.exp(-dt / 0.84);
+      const relax = Math.exp(-dt / 0.43);
+      const deposit = -Math.expm1(-dt * (13 + 15 * s.glide));
+      const settling = Math.exp(-dt / 0.92);
+      const grainY = clampN((s.y - 0.48) * 3.5, -1, 1);
+      const grainLen = Math.hypot(0.83, grainY);
+      const alongGrain = (0.83 * s.dirX + grainY * s.dirY) / grainLen;
+      const crossGrain = (0.83 * s.dirY - grainY * s.dirX) / grainLen;
+      const upset = SP.load.x * s.glide * clampN(-1.36 * alongGrain + 0.18 * Math.abs(crossGrain), 0, 1);
+      const grooming = -Math.expm1(-dt * (20 + 18 * Math.max(0, alongGrain)) * s.glide);
+      const combTravel = 0.46;
+
+      for (let k = 0; k < NV; k++) {
+        const bx = baseXY[k * 2];
+        const by = baseXY[k * 2 + 1];
+        const bu = r.w > 0 ? (bx - r.x) / r.w : 0.5;
+        const bv = r.h > 0 ? (by - r.y) / r.h : 0.5;
+        const w = weights(bu, bv);
+        const fx = bu - s.x;
+        const fy = (bv - s.y) * metric;
+
+        // --- furMesh：毛流状态推进（先按时间衰减，再按抚摸累积） ---
+        let raised = raisedA[k] * settling;
+        let na = napA[k] * fade;
+        let cxx = combA[k * 2] * relax;
+        let cyy = combA[k * 2 + 1] * relax;
+        if (s.active && s.glide > 0.035 && Math.abs(fx) < 0.2 && Math.abs(fy) < 0.18) {
+          const a = (fx * s.axisX + fy * s.axisY) / (s.length + 0.02);
+          const b = (-fx * s.axisY + fy * s.axisX) / (s.width + 0.014);
+          const mark = bell2(a, b);
+          const set = deposit * mark;
+          raised += (upset - raised) * mark * grooming;
+          na += (s.nap * SP.load.x * 1.65 - na) * set;
+          cxx += (SP.shearX.x * combTravel - cxx) * set;
+          cyy += (SP.shearY.x * combTravel - cyy) * set;
+        }
+        raisedA[k] = raised;
+        napA[k] = na;
+        combA[k * 2] = cxx;
+        combA[k * 2 + 1] = cyy;
+
+        // --- move：头部/耳/胸呼吸 + 肩部传递 + 接触按压场 ---
+        const rx = bu - 0.269;
+        const ry = (bv - 0.484) * metric;
+        let dx = w.head * (rx * s.headC - ry * s.headS - 0.0015 * s.head);
+        let dy = w.head * ((rx * s.headS + ry * s.headC) / metric - 0.0014 * s.head);
+        dx += (w.ear1 * (0.406 - bv) * s.earTurn1 + w.ear2 * (0.552 - bv) * s.earTurn2) * metric;
+        dy += (w.ear1 * (bu - 0.171) * s.earTurn1 + w.ear2 * (bu - 0.161) * s.earTurn2) / metric;
+        dy += (bv - 0.48) * w.chest * s.breath * 0.023;
+        dx += (bu - 0.44) * w.chest * s.breath * 0.007;
+        const tissue = w.chest;
+        dx += w.travel * tissue * s.shoulderX * (0.42 + 0.58 * w.head);
+        dy += w.travel * tissue * s.shoulderY * (0.47 + 0.53 * w.head);
+
+        let shade = 0.018 * w.chest * s.breath;
+        let napOut = na;
+        if ((SP.load.x > 0.001 || SP.lift.x > 0.001) && Math.abs(fx) < 0.3 && Math.abs(fy) < 0.47) {
+          const along = fx * s.axisX + fy * s.axisY;
+          const across = -fx * s.axisY + fy * s.axisX;
+          const patch = bell2(along / (s.length + 0.045), across / (s.width + 0.018));
+          const broad = bell2(along / 0.162, across / 0.136);
+          const front = fx * s.dirX + fy * s.dirY;
+          const side = -fx * s.dirY + fy * s.dirX;
+          const bank = s.glide * bell2((front - 0.068) / 0.04, side / (s.width + 0.02));
+          let fingers = 0;
+          if (Math.abs(fx) < 0.13 && Math.abs(fy) < 0.12) {
+            for (const p of s.pads) {
+              const pdx = bu - p.u;
+              const pdy = (bv - p.v) * metric;
+              const pr = p.weight > 0.3 ? 0.049 : 0.023;
+              if (Math.abs(pdx) > pr * 2 || Math.abs(pdy) > pr * 2) continue;
+              fingers = Math.max(fingers, p.coverage * bell2(pdx / pr, pdy / pr));
+            }
+          }
+          const compression = 0.65 * patch + 0.35 * fingers;
+          const grip = 0.8 * patch + 0.24 * fingers + 0.47 * bank;
+          const shoulder = broad * (1 - compression);
+          const pressX =
+            grip * SP.shearX.x +
+            compression * SP.load.x * (-0.003 - 0.15 * fx) +
+            0.003 * broad * SP.lift.x +
+            shoulder * SP.bulk.x * 0.11 * fx;
+          const pressY =
+            grip * SP.shearY.x +
+            compression * SP.load.x * (0.042 - 0.21 * (bv - s.y)) +
+            broad * (0.009 * SP.bulk.x - 0.014 * SP.lift.x) +
+            shoulder * SP.bulk.x * 0.1 * (bv - s.y);
+          dx += w.travel * pressX;
+          dy += w.travel * pressY;
+          const lightSide = clampN((-0.8 * fx - 0.6 * fy) / 0.078, -1.1, 1.1);
+          shade +=
+            SP.load.x *
+            (patch * (-0.15 - 0.29 * lightSide) -
+              0.072 * fingers +
+              shoulder * 0.105 * lightSide +
+              bank * (0.23 + 0.16 * lightSide));
+          napOut += patch * s.nap * 0.34 + 0.15 * bank;
+        }
+
+        inter[k * 5] = bx + (dx + w.travel * cxx) * r.w;
+        inter[k * 5 + 1] = by + (dy + w.travel * cyy) * r.h;
+        inter[k * 5 + 2] = shade;
+        inter[k * 5 + 3] = napOut;
+        inter[k * 5 + 4] = 0;
+      }
+    };
+
+    const updateHandQuad = () => {
+      const amt = hand.amount;
+      const ax = HAND_OPEN_ANCHOR.ax + (HAND_GRIP_ANCHOR.ax - HAND_OPEN_ANCHOR.ax) * amt;
+      const ay = HAND_OPEN_ANCHOR.ay + (HAND_GRIP_ANCHOR.ay - HAND_OPEN_ANCHOR.ay) * amt;
+      const { hw, hh } = handSize();
+      const squash = 1 - 0.1 * hand.press;
+      const widen = 1 + 0.05 * hand.press;
+      const pox = (ax - 0.5) * hw * widen;
+      const poy = (ay - 0.5) * hh * squash;
+      handShape.hx = hw * widen * 0.5;
+      handShape.hy = hh * squash * 0.5;
+      handShape.ox = pox;
+      handShape.oy = poy;
+      const ca = Math.cos(hand.angle);
+      const sa = Math.sin(hand.angle);
+      const corners = [
+        [-hw * 0.5 * widen - pox, -hh * 0.5 * squash - poy],
+        [hw * 0.5 * widen - pox, -hh * 0.5 * squash - poy],
+        [hw * 0.5 * widen - pox, hh * 0.5 * squash - poy],
+        [-hw * 0.5 * widen - pox, hh * 0.5 * squash - poy],
+      ];
+      const order = [0, 1, 2, 0, 2, 3];
+      for (let i = 0; i < 6; i++) {
+        const c = corners[order[i]];
+        const px = c[0] * W;
+        const py = c[1] * H;
+        handVerts[i * 2] = hand.x + (px * ca - py * sa) / W;
+        handVerts[i * 2 + 1] = hand.y + (px * sa + py * ca) / H;
+      }
+      g.bindBuffer(g.ARRAY_BUFFER, handPosBuf);
+      g.bufferSubData(g.ARRAY_BUFFER, 0, handVerts);
+    };
+
+    const upload = (t: WebGLTexture, img: TexImageSource) => {
+      g.bindTexture(g.TEXTURE_2D, t);
+      g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, img);
+    };
+
+    // ---------- 尾根焊接：直接搬线上 TailSocket ----------
+    // 全部用布局像素（700x300）。线上按宽度归一的值 ×700 换算过来。
+    const TN = TAIL_NODES.length;
+    const tailRx = new Float32Array(TN); // 静止中心线
+    const tailRy = new Float32Array(TN);
+    const tailArcPx = new Float32Array(TN); // 沿中心线的弧长
+    const restNx = new Float32Array(TN); // 静止法线
+    const restNy = new Float32Array(TN);
+    const curNx = new Float32Array(TN); // 当前法线
+    const curNy = new Float32Array(TN);
+    for (let i = 0; i < TN; i++) {
+      tailRx[i] = TAIL_NODES[i].x;
+      tailRy[i] = TAIL_NODES[i].y;
+      if (i > 0) {
+        tailArcPx[i] = tailArcPx[i - 1] + Math.hypot(tailRx[i] - tailRx[i - 1], tailRy[i] - tailRy[i - 1]);
+      }
+      const a = TAIL_NODES[Math.max(0, i - 1)];
+      const b = TAIL_NODES[Math.min(TN - 1, i + 1)];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const inv = 1 / (Math.hypot(dx, dy) || 1);
+      restNx[i] = -dy * inv;
+      restNy[i] = dx * inv;
+    }
+
+    // 线上筛选盒（x .746..836 / y .275..68）对应尾根的植被范围；本地按尾根前 9 节点包围盒 + 余量
+    let rootBoxX0 = Infinity;
+    let rootBoxX1 = -Infinity;
+    let rootBoxY0 = Infinity;
+    let rootBoxY1 = -Infinity;
+    for (let i = 0; i < 9 && i < TN; i++) {
+      rootBoxX0 = Math.min(rootBoxX0, tailRx[i]);
+      rootBoxX1 = Math.max(rootBoxX1, tailRx[i]);
+      rootBoxY0 = Math.min(rootBoxY0, tailRy[i]);
+      rootBoxY1 = Math.max(rootBoxY1, tailRy[i]);
+    }
+    rootBoxX0 -= 30;
+    rootBoxX1 += 10;
+    rootBoxY0 -= 15;
+    rootBoxY1 += 15;
+
+    // 线上把 arc / d 都按尾巴展开长度归一（photoWidth），这里用尾巴自身弧长代替
+    const tailArcLen = tailArcPx[TN - 1] || 1;
+    // 线上 influence()：along = smooth(.013,.092)，edge = smooth(.042,.103)
+    const tailInfluence = (arcPx: number, dPx: number) => {
+      const arc = arcPx / tailArcLen;
+      const d = dPx / tailArcLen;
+      const along = smooth(0.013, 0.092, arc);
+      const edge = smooth(0.042, 0.103, Math.abs(d));
+      return along * (1 - (1 - along) * edge);
+    };
+
+    type WedgePt = { v: number; i: number; f: number; d: number; w: number; x: number; y: number };
+    let wedge: WedgePt[] = [];
+    let rawPos = new Float32Array(0); // 楔形应用前的顶点（canvas uv）
+
+    // 线上 TailSocket 构造：筛尾根附近的身体顶点，投影到尾巴前 8 段
+    // 布局像素 ↔ 画布 uv：身体矩形覆盖 LAYOUT_W × LAYOUT_H 的布局（左端对齐身体左缘）
+    const lpX = (px: number) => catRectUv.x + (px / LAYOUT_W) * ((catRectUv.w * LAYOUT_W) / BODY_W);
+    const lpY = (py: number) => catRectUv.y + (py / LAYOUT_H) * catRectUv.h;
+    const layoutSu = () => catRectUv.w / BODY_W;
+    const layoutSv = () => catRectUv.h / LAYOUT_H;
+
+    const buildWedge = () => {
+      wedge = [];
+      rawPos = new Float32Array(NV * 2);
+      const su = layoutSu();
+      const sv = layoutSv();
+      if (!su || !sv || !baseXY.length) return;
+      for (let k = 0; k < NV; k++) {
+        const x = (baseXY[k * 2] - catRectUv.x) / su;
+        const y = (baseXY[k * 2 + 1] - catRectUv.y) / sv;
+        if (x < rootBoxX0 || x > rootBoxX1 || y < rootBoxY0 || y > rootBoxY1) continue;
+        let bi = 0;
+        let bf = 0;
+        let bd = 0;
+        let best = Infinity;
+        for (let i = 0; i < 8; i++) {
+          const ax = tailRx[i];
+          const ay = tailRy[i];
+          const ex = tailRx[i + 1] - ax;
+          const ey = tailRy[i + 1] - ay;
+          const len = Math.hypot(ex, ey) || 1;
+          const t = clamp01(((x - ax) * ex + (y - ay) * ey) / (len * len));
+          const rx = x - ax - ex * t;
+          const ry = y - ay - ey * t;
+          const l = rx * rx + ry * ry;
+          if (l < best) {
+            best = l;
+            bi = i;
+            bf = t;
+            bd = -rx * (ey / len) + ry * (ex / len);
+          }
+        }
+        if (tailArcPx[bi] === 0 && bf === 0) continue;
+        const arc = tailArcPx[bi] + bf * Math.hypot(tailRx[bi + 1] - tailRx[bi], tailRy[bi + 1] - tailRy[bi]);
+        const w = tailInfluence(arc, bd);
+        if (w < 0.00001) continue;
+        wedge.push({ v: k, i: bi, f: bf, d: bd, w, x, y });
+      }
+    };
+
+    // 线上 surface.sample：双线性采样（stride = 每顶点 float 数）
+    const sampleSurf = (arr: Float32Array, stride: number, x: number, y: number, comp: number) => {
+      if (VY < 2 || !arr.length) return comp === 0 ? x : y;
+      const r = catRectUv;
+      const fx = clamp01((x - r.x) / r.w) * NXC;
+      const fy = clamp01((y - r.y) / r.h) * (VY - 1);
+      const i = Math.min(NXC - 1, Math.floor(fx));
+      const j = Math.min(VY - 2, Math.floor(fy));
+      const tx = fx - i;
+      const ty = fy - j;
+      const b00 = (j * VX + i) * stride;
+      const b10 = b00 + stride;
+      const b01 = b00 + VX * stride;
+      const b11 = b01 + stride;
+      return (
+        arr[b00 + comp] * (1 - tx) * (1 - ty) +
+        arr[b10 + comp] * tx * (1 - ty) +
+        arr[b01 + comp] * (1 - tx) * ty +
+        arr[b11 + comp] * tx * ty
+      );
+    };
+
+    // 线上 TailSocket.update：身体顶点被尾巴拉过去，接缝压暗
+    const socketUpdate = () => {
+      if (!wedge.length || !inter.length || !tailNodeX || !tailNodeY) return;
+      for (let k = 0; k < NV; k++) {
+        rawPos[k * 2] = inter[k * 5];
+        rawPos[k * 2 + 1] = inter[k * 5 + 1];
+      }
+      for (let i = 0; i < 9 && i < TN; i++) {
+        const a = Math.max(0, i - 1);
+        const b = Math.min(TN - 1, i + 1);
+        const dx = tailNodeX[b] - tailNodeX[a];
+        const dy = tailNodeY[b] - tailNodeY[a];
+        const inv = 1 / (Math.hypot(dx, dy) || 1);
+        curNx[i] = -dy * inv;
+        curNy[i] = dx * inv;
+      }
+      for (const p of wedge) {
+        const g0 = 1 - p.f;
+        const dx =
+          (tailNodeX[p.i] - tailRx[p.i]) * g0 +
+          (tailNodeX[p.i + 1] - tailRx[p.i + 1]) * p.f +
+          p.d * ((curNx[p.i] - restNx[p.i]) * g0 + (curNx[p.i + 1] - restNx[p.i + 1]) * p.f);
+        const dy =
+          (tailNodeY[p.i] - tailRy[p.i]) * g0 +
+          (tailNodeY[p.i + 1] - tailRy[p.i + 1]) * p.f +
+          p.d * ((curNy[p.i] - restNy[p.i]) * g0 + (curNy[p.i + 1] - restNy[p.i + 1]) * p.f);
+        const k5 = p.v * 5;
+        inter[k5] += p.w * (lpX(p.x + dx) - inter[k5]);
+        inter[k5 + 1] += p.w * (lpY(p.y + dy) - inter[k5 + 1]);
+        inter[k5 + 2] *= 1 - p.w;
+        inter[k5 + 3] *= 1 - p.w;
+      }
+    };
+
+    const seatOut = { x: 0, y: 0 };
+    // 线上 TailSocket.seat：尾根顶点吸附到身体曲面（raw 采样 → bound 采样按 away 释放）
+    const seatTail = (i: number, dPx: number, x: number, y: number, out: { x: number; y: number }) => {
+      out.x = x;
+      out.y = y;
+      const su = layoutSu();
+      const sv = layoutSv();
+      if (!rawPos.length || !su || !sv) return;
+      const arc = tailArcPx[i];
+      const w = tailInfluence(arc, dPx);
+      if (w >= 1) return;
+      const u = tailRx[i] + dPx * restNx[i];
+      const v = tailRy[i] + dPx * restNy[i];
+      const cu = lpX(u);
+      const cv = lpY(v);
+      const bxl = (sampleSurf(rawPos, 2, cu, cv, 0) - catRectUv.x) / su;
+      const byl = (sampleSurf(rawPos, 2, cu, cv, 1) - catRectUv.y) / sv;
+      const txp = bxl + (x - bxl) * w;
+      const typ = byl + (y - byl) * w;
+      const away = smooth(0.06, 0.088, arc / tailArcLen);
+      if (away >= 1) {
+        out.x = txp;
+        out.y = typ;
+        return;
+      }
+      const mxl = (sampleSurf(inter, 5, cu, cv, 0) - catRectUv.x) / su;
+      const myl = (sampleSurf(inter, 5, cu, cv, 1) - catRectUv.y) / sv;
+      out.x = mxl + (txp - mxl) * away;
+      out.y = myl + (typ - myl) * away;
+    };
+
+    const updateTail = (dt: number) => {
+      if (!tailVerts || !tailArc || !tailLen || !tailRestAng || !tailAng || !tailNodeX || !tailNodeY) return;
+      const r = tailRectUv;
+      const N = TAIL_NODES.length;
+      const rootX = TAIL_NODES[0].x;
+      const rootY = TAIL_NODES[0].y;
+
+      tailGest.age += dt;
+      if (tailGest.age >= tailGest.duration + 0.33) tailNewGesture();
+
+      // 角度 = 静止切线角 + 甩尾波（每节相位延后 .33s，尾部摆幅更大）
+      for (let i = 0; i < N; i++) {
+        const k = tailArc[i];
+        let ang = tailRestAng[i];
+        const age = tailGest.age - k * 0.33;
+        if (age > 0 && age < tailGest.duration) {
+          const f = clamp01(age / tailGest.duration);
+          const wv = Math.sin(f * Math.PI) ** 2;
+          const turn = (tailGest.turn + tailGest.second * Math.sin(f * 2 * Math.PI)) * wv;
+          ang += turn * smooth(0.015, 0.945, k);
+        }
+        tailAng[i] = ang;
+      }
+
+      // 正向运动学：从尾根沿每节角度累加
+      let px = rootX;
+      let py = rootY;
+      for (let i = 0; i < N; i++) {
+        tailNodeX[i] = px;
+        tailNodeY[i] = py;
+        if (i === N - 1) break;
+        px += Math.cos(tailAng[i]) * tailLen[i];
+        py += Math.sin(tailAng[i]) * tailLen[i];
+      }
+
+      socketUpdate();
+
+      for (let i = 0; i < N; i++) {
+        const n = TAIL_NODES[i];
+        const ang = tailAng[i];
+        const nx = -Math.sin(ang);
+        const ny = Math.cos(ang);
+        for (let s = 0; s < 2; s++) {
+          const half = s === 0 ? n.wl : n.wr;
+          const sgn = s === 0 ? 1 : -1;
+          let x = tailNodeX[i] + sgn * nx * half;
+          let y = tailNodeY[i] + sgn * ny * half;
+          if (tailArc[i] < 0.42) {
+            seatTail(i, sgn * half, x, y, seatOut);
+            x = seatOut.x;
+            y = seatOut.y;
+          }
+          // 内侧边压在身体边缘之下 2px，避免两张贴图各自的半透明边缘让底色透出一条缝
+          if (x < TAIL_ART.x - 2) x = TAIL_ART.x - 2;
+          tailVerts[i * 4 + s * 2] = r.x + ((x - TAIL_ART.x) / TAIL_ART.w) * r.w;
+          tailVerts[i * 4 + s * 2 + 1] = r.y + (y / TAIL_ART.h) * r.h;
+        }
+      }
+      g.bindBuffer(g.ARRAY_BUFFER, tailPosBuf);
+      g.bufferSubData(g.ARRAY_BUFFER, 0, tailVerts);
+    };
+
+    // 尾巴 + 猫体：投影层与正式绘制共用
+    const drawTailAndBody = () => {
+      g.bindVertexArray(tailVao);
+      g.useProgram(tailProg);
+      g.activeTexture(g.TEXTURE0);
+      g.bindTexture(g.TEXTURE_2D, tailTex);
+      g.uniform1i(tailU.tail, 0);
+      g.drawElements(g.TRIANGLES, tailIdxCount, g.UNSIGNED_SHORT, 0);
+
+      g.bindVertexArray(catVao);
+      g.useProgram(catProg);
+      g.activeTexture(g.TEXTURE0);
+      g.bindTexture(g.TEXTURE_2D, catTex);
+      g.uniform1i(catU.cat, 0);
+      g.bindBuffer(g.ARRAY_BUFFER, posBuf);
+      g.bufferSubData(g.ARRAY_BUFFER, 0, inter);
+      g.drawElements(g.TRIANGLES, idxCount, g.UNSIGNED_SHORT, 0);
+    };
+
+    const drawHand = () => {
+      g.bindVertexArray(handVao);
+      g.useProgram(handProg);
+      g.activeTexture(g.TEXTURE0);
+      g.bindTexture(g.TEXTURE_2D, handTex);
+      g.activeTexture(g.TEXTURE1);
+      g.bindTexture(g.TEXTURE_2D, gripTex);
+      g.activeTexture(g.TEXTURE0);
+      g.uniform1i(handU.hand, 0);
+      g.uniform1i(handU.grip, 1);
+      g.uniform1f(handU.vis, hand.vis);
+      g.uniform1f(handU.press, hand.press);
+      g.uniform1f(handU.amount, hand.amount);
+      g.drawArrays(g.TRIANGLES, 0, 6);
+    };
+
+    return {
+      setImages(
+        scene: TexImageSource,
+        cat: HTMLImageElement,
+        tail: HTMLImageElement,
+        handOpenImg: HTMLImageElement,
+        handGripImg: HTMLImageElement
+      ) {
+        if (sceneTex) upload(sceneTex, scene);
+        else sceneTex = makeTex(scene);
+        if (catTex) upload(catTex, cat);
+        else catTex = makeTex(cat);
+        if (tailTex) upload(tailTex, tail);
+        else tailTex = makeTex(tail);
+        if (handTex) upload(handTex, handOpenImg);
+        else handTex = makeTex(handOpenImg);
+        if (gripTex) upload(gripTex, handGripImg);
+        else gripTex = makeTex(handGripImg);
+        handW = handOpenImg.naturalWidth;
+        handH = handOpenImg.naturalHeight;
+        // 尾巴 ribbon：TAIL_NODES 中心线 ± 法线半宽 → 双边三角带
+        {
+          const N = TAIL_NODES.length;
+          const uvs = new Float32Array(N * 4);
+          const ids: number[] = [];
+          const arc = new Float32Array(N);
+          for (let i = 0; i < N; i++) {
+            const n = TAIL_NODES[i];
+            const a = TAIL_NODES[Math.max(0, i - 1)];
+            const b = TAIL_NODES[Math.min(N - 1, i + 1)];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const inv = 1 / (Math.hypot(dx, dy) || 1);
+            const nx = -dy * inv;
+            const ny = dx * inv;
+            const lx = n.x + nx * n.wl;
+            const ly = n.y + ny * n.wl;
+            const rx = n.x - nx * n.wr;
+            const ry = n.y - ny * n.wr;
+            uvs[i * 4] = (lx - TAIL_ART.x) / TAIL_ART.w;
+            uvs[i * 4 + 1] = ly / TAIL_ART.h;
+            uvs[i * 4 + 2] = (rx - TAIL_ART.x) / TAIL_ART.w;
+            uvs[i * 4 + 3] = ry / TAIL_ART.h;
+            arc[i] = i === 0 ? 0 : arc[i - 1] + Math.hypot(n.x - TAIL_NODES[i - 1].x, n.y - TAIL_NODES[i - 1].y);
+            if (i < N - 1) {
+              const l0 = i * 2;
+              const r0 = l0 + 1;
+              const l1 = l0 + 2;
+              const r1 = l0 + 3;
+              ids.push(l0, r0, l1, r0, r1, l1);
+            }
+          }
+          const total = arc[N - 1] || 1;
+          for (let i = 0; i < N; i++) arc[i] /= total;
+          const lens = new Float32Array(N);
+          const angs = new Float32Array(N);
+          for (let i = 0; i < N; i++) {
+            if (i < N - 1) {
+              const a = TAIL_NODES[i];
+              const b = TAIL_NODES[i + 1];
+              lens[i] = Math.hypot(b.x - a.x, b.y - a.y);
+              angs[i] = Math.atan2(b.y - a.y, b.x - a.x);
+            } else {
+              lens[i] = lens[i - 1];
+              angs[i] = angs[i - 1];
+            }
+          }
+          tailArc = arc;
+          tailLen = lens;
+          tailRestAng = angs;
+          tailAng = new Float32Array(angs);
+          tailNodeX = new Float32Array(N);
+          tailNodeY = new Float32Array(N);
+          tailVerts = new Float32Array(N * 4);
+          tailNewGesture();
+          tailIdxCount = ids.length;
+          g.bindVertexArray(tailVao);
+          g.bindBuffer(g.ARRAY_BUFFER, tailUvBuf);
+          g.bufferData(g.ARRAY_BUFFER, uvs, g.STATIC_DRAW);
+          bindAttrib(tailProg, 'aUv', 2, 0, 0);
+          g.bindBuffer(g.ARRAY_BUFFER, tailPosBuf);
+          g.bufferData(g.ARRAY_BUFFER, tailVerts, g.DYNAMIC_DRAW);
+          bindAttrib(tailProg, 'aCanvas', 2, 0, 0);
+          g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, tailIdxBuf);
+          g.bufferData(g.ELEMENT_ARRAY_BUFFER, new Uint16Array(ids), g.STATIC_DRAW);
+          g.bindVertexArray(null);
+          updateTail(0);
+        }
+        buildGrid(cat);
+        buildWedge();
+      },
+      render(dt: number) {
+        if (!sceneTex || !catTex || !tailTex || !handTex || !gripTex || !NV || !idxCount || !tailIdxCount) return;
+
+        stepPhysics(dt);
+        updateTail(dt);
+        updateHandQuad();
+
+        g.viewport(0, 0, W, H);
+        g.disable(g.DEPTH_TEST);
+        g.enable(g.BLEND);
+        g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
+
+        // 场景（全屏三角）
+        g.bindVertexArray(sceneVao);
+        g.useProgram(sceneProg);
+        g.activeTexture(g.TEXTURE0);
+        g.bindTexture(g.TEXTURE_2D, sceneTex);
+        g.uniform1i(sceneU.scene, 0);
+        g.uniform1f(sceneU.zoom, SCENE_ZOOM);
+        g.drawArrays(g.TRIANGLES, 0, 3);
+
+        // 投影：猫身+尾巴先画进 28% FBO，再整体着色 + 偏移垫在下面
+        shadowBegin();
+        drawTailAndBody();
+        shadowEnd(W * 0.0018, H * 0.007, 0.29, 0x382316, 1.0);
+
+        // 尾巴 + 猫体（覆盖投影）
+        drawTailAndBody();
+
+        // 手的投影（两层，复刻线上 HandLayer）
+        shadowBegin();
+        drawHand();
+        shadowEnd(W * 0.003, W * 0.004, 0.21, 0x37271d);
+        shadowBegin();
+        drawHand();
+        shadowEnd(W * 0.0008, W * 0.00155, 0.28, 0x37271d);
+
+        // 手部图层（压在猫身上）
+        drawHand();
+
+        // 暗黑模式：整幅合成后压暗 + 灯下暖光
+        night.cur += ((nightOn ? 1 : 0) - night.cur) * Math.min(1, dt * 6);
+        if (night.cur > 0.002) {
+          g.bindVertexArray(shadowVao);
+          g.useProgram(nightProg);
+          g.uniform1f(nightU.night, night.cur);
+          g.uniform2f(nightU.center, 0.5, 0.46);
+          g.enable(g.BLEND);
+          // 冷蓝夜色
+          g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
+          g.uniform1f(nightU.mode, 0);
+          g.uniform3f(nightU.tint, 0.03, 0.05, 0.1);
+          g.drawArrays(g.TRIANGLES, 0, 6);
+          // 灯下暖光
+          g.blendFunc(g.SRC_ALPHA, g.ONE);
+          g.uniform1f(nightU.mode, 1);
+          g.uniform3f(nightU.tint, 1.0, 0.72, 0.42);
+          g.drawArrays(g.TRIANGLES, 0, 6);
+          g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
+        }
+
+        g.bindVertexArray(null);
+      },
+    };
+  };
+
+  const glRenderer = gl ? createGLRenderer(gl) : null;
+
+  // 尾根断面：六只猫共用同一套骨架，但各自尾巴图在根部被裁的位置略有差异。
+  // 沿尾根法线量出这只猫尾巴图的实际 alpha 跨度，只加宽不缩小，避免根部被切出缺口。
+  const tailRootBase = { wl: TAIL_NODES[0].wl, wr: TAIL_NODES[0].wr };
+  const fitTailRoot = (img: HTMLImageElement) => {
+    const zero = TAIL_NODES[0];
+    const next = TAIL_NODES[1];
+    const dx = next.x - zero.x;
+    const dy = next.y - zero.y;
+    const inv = 1 / (Math.hypot(dx, dy) || 1);
+    const nx = -dy * inv;
+    const ny = dx * inv;
+    const cvs = document.createElement('canvas');
+    cvs.width = TAIL_ART.w;
+    cvs.height = TAIL_ART.h;
+    const c2d = cvs.getContext('2d', { willReadFrequently: true });
+    if (!c2d) return;
+    c2d.drawImage(img, 0, 0, TAIL_ART.w, TAIL_ART.h);
+    const px = c2d.getImageData(0, 0, TAIL_ART.w, TAIL_ART.h).data;
+    const alphaAt = (x: number, y: number) => {
+      // 根部下缘会落到图片左边界外，夹取到边缘列而不是当作透明
+      const xi = Math.min(TAIL_ART.w - 1, Math.max(0, Math.round(x)));
+      const yi = Math.min(TAIL_ART.h - 1, Math.max(0, Math.round(y)));
+      if (y < -1 || y > TAIL_ART.h) return 0;
+      return px[(yi * TAIL_ART.w + xi) * 4 + 3];
+    };
+    const ox = zero.x - TAIL_ART.x;
+    const oy = zero.y;
+    let plus = 0;
+    let minus = 0;
+    for (let t = 0; t <= 90; t += 0.5) {
+      let aPlus = 0;
+      let aMinus = 0;
+      for (let s = -2; s <= 2; s++) {
+        aPlus = Math.max(aPlus, alphaAt(ox + nx * t + dx * inv * s, oy + ny * t + dy * inv * s));
+        aMinus = Math.max(aMinus, alphaAt(ox - nx * t + dx * inv * s, oy - ny * t + dy * inv * s));
+      }
+      if (aPlus > 24) plus = t;
+      if (aMinus > 24) minus = t;
+    }
+    zero.wl = Math.max(tailRootBase.wl, plus);
+    zero.wr = Math.max(tailRootBase.wr, minus);
+  };
+
+  const buildTexture = async (cat: Cat) => {
+    const [scene, catImg, tailImg] = await Promise.all([
+      loadImage(SCENES[layout]),
+      loadImage(cat.img),
+      loadImage(cat.tail),
+    ]);
+    if (cat !== current) return; // 快速切猫时丢弃过期结果
+    baseCtx.clearRect(0, 0, W, H);
+    // 场景 2x 居中裁切
+    const sw = scene.width / SCENE_ZOOM;
+    const sh = scene.height / SCENE_ZOOM;
+    baseCtx.drawImage(scene, (scene.width - sw) / 2, (scene.height - sh) / 2, sw, sh, 0, 0, W, H);
+
+    const place = PLACEMENT[layout];
+    // 身体 550 + 尾巴 150 = 700 的布局口径，落点与缩放沿用旧的全图参数
+    const fpW = W * place.catW * CAT_ZOOM;
+    const fpH = fpW * (LAYOUT_H / LAYOUT_W);
+    const left = W * place.left + (W * place.catW - fpW) / 2;
+    const top = H * place.bodyBottom - fpH * BODY_BOTTOM_IN_IMAGE;
+    const bodyW = fpW * (BODY_W / LAYOUT_W);
+    const tailW = fpW * (TAIL_W / LAYOUT_W);
+    // 2D 回退：尾巴先画，身体压在上面
+    baseCtx.drawImage(tailImg, left + bodyW, top, tailW, fpH);
+    baseCtx.drawImage(catImg, left, top, bodyW, fpH);
+    catRectUv = { x: left / W, y: top / H, w: bodyW / W, h: fpH / H };
+    tailRectUv = { x: (left + bodyW) / W, y: top / H, w: tailW / W, h: fpH / H };
+
+    if (glRenderer) {
+      const [handOpenImg, handGripImg] = await Promise.all([loadImage(HAND_OPEN_SRC), loadImage(HAND_GRIP_SRC)]);
+      fitTailRoot(tailImg);
+      glRenderer.setImages(scene, catImg, tailImg, handOpenImg, handGripImg);
+      readyGL = true;
+    }
+  };
+
+  const inCat = (nx: number, ny: number) =>
+    nx >= catRectUv.x && nx <= catRectUv.x + catRectUv.w && ny >= catRectUv.y && ny <= catRectUv.y + catRectUv.h;
+
+  // 尾巴热区：直接取尾巴子图在画布上的 uv 矩形
+  const tailZone = () => tailRectUv;
+
+  // ---------- 呼噜声（WebAudio 合成） ----------
+
+  let audioCtx: AudioContext | null = null;
+  let purrGain: GainNode | null = null;
+  let purrTimer = 0;
+  let soundOn = localStorage.getItem(SOUND_KEY) !== '0';
+
+  const syncSoundBtn = () => {
+    soundBtn.setAttribute('aria-pressed', String(soundOn));
+    soundBtn.classList.toggle('text-primary', soundOn);
+    soundBtn.querySelector('span')!.textContent = soundOn ? 'Sound on' : 'Sound off';
+  };
+
+  const initPurr = () => {
+    if (audioCtx) return;
+    const Ctor =
+      window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return;
+    audioCtx = new Ctor();
+
+    const seconds = 2;
+    const buffer = audioCtx.createBuffer(1, audioCtx.sampleRate * seconds, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < data.length; i++) {
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.02 * white) / 1.02;
+      data[i] = last * 3.2;
+    }
+
+    const src = audioCtx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+
+    const lowpass = audioCtx.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.value = 420;
+    lowpass.Q.value = 0.7;
+
+    const amp = audioCtx.createGain();
+    amp.gain.value = 0.5;
+
+    const lfo = audioCtx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.value = 26;
+    const lfoGain = audioCtx.createGain();
+    lfoGain.gain.value = 0.5;
+    lfo.connect(lfoGain).connect(amp.gain);
+
+    purrGain = audioCtx.createGain();
+    purrGain.gain.value = 0;
+
+    src.connect(lowpass).connect(amp).connect(purrGain).connect(audioCtx.destination);
+    src.start();
+    lfo.start();
+  };
+
+  const purrOn = () => {
+    if (!soundOn) return;
+    initPurr();
+    if (!audioCtx || !purrGain) return;
+    void audioCtx.resume();
+    window.clearTimeout(purrTimer);
+    purrGain.gain.cancelScheduledValues(audioCtx.currentTime);
+    purrGain.gain.setTargetAtTime(0.24, audioCtx.currentTime, 0.18);
+    purrBadge.classList.remove('hidden');
+  };
+
+  const purrOff = () => {
+    window.clearTimeout(purrTimer);
+    purrTimer = window.setTimeout(() => {
+      if (!audioCtx || !purrGain) return;
+      purrGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.22);
+      purrBadge.classList.add('hidden');
+    }, 220);
+  };
+
+  const stopPurrNow = () => {
+    if (!audioCtx || !purrGain) return;
+    purrGain.gain.cancelScheduledValues(audioCtx.currentTime);
+    purrGain.gain.value = 0;
+    void audioCtx.close();
+    audioCtx = null;
+    purrGain = null;
+  };
+
+  // ---------- 指针交互 ----------
+
+  let active = false;
+  let pointerId = -1;
+  let hoverId = -1;
+  let lastX = 0;
+  let lastY = 0;
+  let sessionDist = 0;
+  let sessionStart = 0;
+  let hintHidden = false;
+
+  const hearts: Heart[] = [];
+
+  const spawnHeart = (nx: number, ny: number) => {
+    if (hearts.length > 18) return;
+    hearts.push({
+      x: nx,
+      y: ny,
+      vy: 0.12 + Math.random() * 0.1,
+      drift: (Math.random() - 0.5) * 0.05,
+      life: 1,
+      size: 56 + Math.random() * 56,
+      seed: Math.random() * 100,
+    });
+  };
+
+  const toLocal = (e: PointerEvent) => {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: (e.clientX - rect.left) / rect.width,
+      y: (e.clientY - rect.top) / rect.height,
+    };
+  };
+
+  const hideHint = () => {
+    if (hintHidden) return;
+    hintHidden = true;
+    hintEl.classList.add('opacity-0');
+    window.setTimeout(() => hintEl.classList.add('hidden'), 520);
+  };
+
+  const addPet = (seconds: number) => {
+    stats.cats[current.id] = (stats.cats[current.id] || 0) + 1;
+    stats.total += 1;
+    saveStats();
+    track('cat_pet_session', { cat: current.id, seconds: Math.round(seconds) });
+  };
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary) return;
+    e.preventDefault();
+    active = true;
+    pointerId = e.pointerId;
+    hoverId = e.pointerId;
+    canvas.setPointerCapture(e.pointerId);
+    const p = toLocal(e);
+    lastX = p.x;
+    lastY = p.y;
+    hand.tx = p.x;
+    hand.ty = p.y;
+    sessionDist = 0;
+    sessionStart = performance.now();
+    canvas.classList.remove('cursor-grab');
+    canvas.classList.add('cursor-grabbing');
+    hideHint();
+    purrOn();
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!e.isPrimary) return;
+    const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [e];
+    for (const ev of events) {
+      const p = toLocal(ev);
+      const dist = Math.hypot(p.x - lastX, p.y - lastY);
+      lastX = p.x;
+      lastY = p.y;
+      hand.tx = p.x;
+      hand.ty = p.y;
+      hoverId = e.pointerId;
+      if (!active || e.pointerId !== pointerId) continue;
+      if (dist < 0.004) continue;
+      if (!inCat(p.x, p.y)) continue; // 只有划过猫身才算抚摸
+      sessionDist += dist;
+      if (Math.random() < 0.08) spawnHeart(p.x, p.y);
+    }
+    if (active && e.pointerId === pointerId) purrOn();
+  });
+
+  canvas.addEventListener('pointerleave', (e) => {
+    if (e.pointerId === hoverId) hoverId = -1;
+  });
+
+  const endStroke = (e: PointerEvent) => {
+    if (!active || e.pointerId !== pointerId) return;
+    active = false;
+    pointerId = -1;
+    canvas.classList.remove('cursor-grabbing');
+    canvas.classList.add('cursor-grab');
+    purrOff();
+    if (sessionDist > 0.3) {
+      addPet((performance.now() - sessionStart) / 1000);
+    }
+  };
+
+  canvas.addEventListener('pointerup', endStroke);
+  canvas.addEventListener('pointercancel', endStroke);
+  canvas.addEventListener('lostpointercapture', () => {
+    if (!active) return;
+    active = false;
+    pointerId = -1;
+    canvas.classList.remove('cursor-grabbing');
+    canvas.classList.add('cursor-grab');
+    purrOff();
+  });
+
+  // ---------- 切换猫 ----------
+
+  const setCat = (id: CatId, announce: boolean) => {
+    const cat = catById(id);
+    current = cat;
+    nameEl.textContent = cat.name;
+    void buildTexture(cat);
+    document.querySelectorAll<HTMLButtonElement>('.ptc-cat-btn').forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.cat === id));
+    });
+    if (announce) track('cat_switch', { cat: id });
+  };
+
+  document.querySelectorAll<HTMLButtonElement>('.ptc-cat-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setCat(btn.dataset.cat as CatId, true));
+  });
+
+  // ---------- 声音开关 ----------
+
+  soundBtn.addEventListener('click', () => {
+    soundOn = !soundOn;
+    localStorage.setItem(SOUND_KEY, soundOn ? '1' : '0');
+    syncSoundBtn();
+    if (!soundOn) {
+      if (purrGain && audioCtx) purrGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.1);
+      purrBadge.classList.add('hidden');
+    } else if (active) {
+      purrOn();
+    }
+    track('purr_toggle', { on: soundOn });
+  });
+
+  // ---------- 分享图 ----------
+
+  const wrapText = (c: CanvasRenderingContext2D, text: string, maxWidth: number): string[] => {
+    const words = text.split(' ');
+    const lines: string[] = [];
+    let line = '';
+    for (const word of words) {
+      const test = line ? `${line} ${word}` : word;
+      if (c.measureText(test).width > maxWidth && line) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = test;
+      }
+    }
+    if (line) lines.push(line);
+    return lines;
+  };
+
+  const drawHeart = (c: CanvasRenderingContext2D, x: number, y: number, size: number, color: string) => {
+    c.save();
+    c.translate(x, y);
+    c.scale(size / 100, size / 100);
+    c.fillStyle = color;
+    c.beginPath();
+    c.moveTo(0, 30);
+    c.bezierCurveTo(-52, -12, -34, -58, 0, -26);
+    c.bezierCurveTo(34, -58, 52, -12, 0, 30);
+    c.closePath();
+    c.fill();
+    c.restore();
+  };
+
+  const shareBtn = $<HTMLButtonElement>('ptc-share');
+  shareBtn.addEventListener('click', async () => {
+    if (!baseCanvas.width) return; // 场景尚未加载完成
+    const card = document.createElement('canvas');
+    card.width = 1080;
+    card.height = 1350;
+    const c = card.getContext('2d');
+    if (!c) return;
+    const count = stats.cats[current.id] || 0;
+
+    c.fillStyle = '#111827';
+    c.fillRect(0, 0, card.width, card.height);
+
+    c.fillStyle = '#94a3b8';
+    c.font = 'bold 30px sans-serif';
+    c.fillText('WINKI FREE TOOLS', 90, 130);
+
+    c.fillStyle = '#f8fafc';
+    c.font = 'bold 62px sans-serif';
+    const title = `${current.name} has been petted`;
+    const titleLines = wrapText(c, title, 900).slice(0, 2);
+    let y = 220;
+    for (const line of titleLines) {
+      c.fillText(line, 90, y);
+      y += 74;
+    }
+
+    c.fillStyle = '#fbbf24';
+    c.font = 'bold 200px sans-serif';
+    c.fillText(count.toLocaleString(), 86, y + 140);
+
+    c.fillStyle = '#cbd5e1';
+    c.font = '44px sans-serif';
+    c.fillText(count === 1 ? 'time, by you' : 'times, by you', 96, y + 206);
+
+    // 猫图：缩小的圆角卡片，放在底部文案上方，不再当整张海报的底图
+    const imgTop = y + 226; // 标题若折成两行，猫图整体下移，避免压到数字区
+    const box = { x: 90, y: imgTop, w: 900, h: Math.min(470, 1040 - imgTop), r: 28 };
+    const scale = Math.max(box.w / W, box.h / H);
+    const sw = box.w / scale;
+    const sh = box.h / scale;
+    // 纵向对准猫身中心，而不是画布正中，避免竖版场景裁掉猫头
+    const focusY = (catRectUv.y + catRectUv.h / 2) * H;
+    const srcY = Math.max(0, Math.min(H - sh, focusY - sh / 2));
+    c.save();
+    c.beginPath();
+    c.moveTo(box.x + box.r, box.y);
+    c.arcTo(box.x + box.w, box.y, box.x + box.w, box.y + box.h, box.r);
+    c.arcTo(box.x + box.w, box.y + box.h, box.x, box.y + box.h, box.r);
+    c.arcTo(box.x, box.y + box.h, box.x, box.y, box.r);
+    c.arcTo(box.x, box.y, box.x + box.w, box.y, box.r);
+    c.closePath();
+    c.clip();
+    c.drawImage(baseCanvas, (W - sw) / 2, srcY, sw, sh, box.x, box.y, box.w, box.h);
+    c.restore();
+
+    c.fillStyle = '#f8fafc';
+    c.font = 'bold 34px sans-serif';
+    c.fillText('Pet the cat. Nothing else.', 90, 1100);
+
+    c.fillStyle = '#94a3b8';
+    c.font = '30px sans-serif';
+    c.fillText('winki.win/tools/pet-the-cat', 90, 1146);
+
+    // MeowTalkie promo row（版式同 Chronicle 分享图）
+    const logo = await loadImage(APP_ICON_SRC).catch(() => null);
+    const promoBaseline = 1254;
+    const iconSize = 46;
+    const textX = 90 + iconSize + 14;
+    const promoTitle = 'MeowTalkie';
+    const promoTagline = ': A cat soundboard for playful interaction.';
+    const maxTextW = 990 - textX;
+    const measure = (f: number) => {
+      c.font = `bold ${f}px sans-serif`;
+      const tw = c.measureText(promoTitle).width;
+      c.font = `${f}px sans-serif`;
+      return tw + c.measureText(promoTagline).width;
+    };
+    let fs = 30;
+    while (fs > 18 && measure(fs) > maxTextW) fs -= 1;
+    if (logo) {
+      c.drawImage(logo, 90, promoBaseline - iconSize + 12, iconSize, iconSize);
+    } else {
+      c.fillStyle = '#f59e0b';
+      c.beginPath();
+      c.arc(90 + iconSize / 2, promoBaseline - iconSize / 2 + 12, iconSize / 2, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.font = `bold ${fs}px sans-serif`;
+    c.fillStyle = '#f8fafc';
+    c.fillText(promoTitle, textX, promoBaseline);
+    const promoTitleW = c.measureText(promoTitle).width;
+    c.font = `${fs}px sans-serif`;
+    c.fillStyle = '#94a3b8';
+    c.fillText(promoTagline, textX + promoTitleW, promoBaseline);
+
+    const a = document.createElement('a');
+    a.download = `pet-the-cat-${current.id}.png`;
+    a.href = card.toDataURL('image/png');
+    a.click();
+    track('share_card_download', { tool: 'pet-the-cat' });
+  });
+
+  // ---------- 渲染循环 ----------
+
+  let raf = 0;
+  let running = true;
+  let lastFrame = 0;
+
+  const drawHearts = (dt: number) => {
+    for (let i = hearts.length - 1; i >= 0; i--) {
+      const h = hearts[i];
+      h.life -= dt * 0.9;
+      h.y -= h.vy * dt;
+      h.x += Math.sin(h.life * 6 + h.seed) * h.drift * dt;
+      if (h.life <= 0) {
+        hearts.splice(i, 1);
+        continue;
+      }
+      if (!heartsCtx) continue;
+      heartsCtx.save();
+      heartsCtx.globalAlpha = Math.max(0, Math.min(1, h.life));
+      drawHeart(heartsCtx, h.x * W, h.y * H, h.size * (0.7 + h.life * 0.3), '#f26d7d');
+      heartsCtx.restore();
+    }
+  };
+
+  const updateHand = (dt: number, inside: boolean) => {
+    const k = 1 - Math.exp(-dt * 16);
+    const px = hand.x;
+    const py = hand.y;
+    hand.x += (hand.tx - hand.x) * k;
+    hand.y += (hand.ty - hand.y) * k;
+    const vx = (hand.x - px) / Math.max(dt, 1e-4);
+    const vy = (hand.y - py) / Math.max(dt, 1e-4);
+    const raw = Math.hypot(vx, vy);
+    hand.speed = Math.min(1, raw * 0.6);
+    if (raw > 1e-4) {
+      hand.dirX = vx / raw;
+      hand.dirY = vy / raw;
+    }
+    const targetAngle = Math.atan2(hand.x - 0.56, 1.24 - hand.y) * 0.72;
+    hand.angle += (targetAngle - hand.angle) * Math.min(1, dt * 12);
+    // 到尾巴上方时手由张开过渡到握拳
+    const z = tailZone();
+    const onTail = hand.tx >= z.x && hand.tx <= z.x + z.w && hand.ty >= z.y && hand.ty <= z.y + z.h;
+    hand.amount += ((onTail ? 1 : 0) - hand.amount) * Math.min(1, dt * 14);
+    // 悬停即有基础压力（不用按住），按住则压到底
+    const base = inCat(hand.tx, hand.ty) ? 0.52 : 0.18;
+    const targetPress = inside ? (active ? 1 : Math.min(0.8, base + hand.speed * 0.22)) : 0;
+    const accel = (targetPress - hand.press) * 165 - hand.pressVel * 19;
+    hand.pressVel += accel * dt;
+    hand.press = Math.max(0, Math.min(1, hand.press + hand.pressVel * dt));
+    const targetVis = inside ? 1 : 0;
+    const rate = targetVis > hand.vis ? 13 : 8.5;
+    hand.vis += (targetVis - hand.vis) * Math.min(1, dt * rate);
+  };
+
+  const frame = (now: number) => {
+    if (!running) return;
+    if (!canvas.isConnected) return;
+    const dt = lastFrame ? Math.min(0.05, (now - lastFrame) / 1000) : 0.016;
+    lastFrame = now;
+
+    updateHand(dt, hoverId !== -1);
+
+    if (glRenderer && readyGL) {
+      glRenderer.render(dt);
+    } else if (ctx) {
+      ctx.clearRect(0, 0, W, H);
+      ctx.drawImage(baseCanvas, 0, 0);
+    }
+
+    if (heartsCtx) heartsCtx.clearRect(0, 0, W, H);
+    drawHearts(dt);
+
+    raf = requestAnimationFrame(frame);
+  };
+
+  const start = () => {
+    if (running && raf) return;
+    running = true;
+    lastFrame = 0;
+    raf = requestAnimationFrame(frame);
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      running = false;
+      cancelAnimationFrame(raf);
+      raf = 0;
+    } else {
+      start();
+    }
+  });
+
+  document.addEventListener('astro:before-swap', () => {
+    running = false;
+    cancelAnimationFrame(raf);
+    raf = 0;
+    stopPurrNow();
+  });
+
+  // ---------- Email ----------
+
+  $('ptc-email-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = $<HTMLInputElement>('ptc-email').value.trim();
+    const msgEl = $('ptc-email-msg');
+    msgEl.classList.remove('hidden');
+    msgEl.textContent = 'Sending…';
+    try {
+      const res = await fetch('/api/send-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: 'pet-the-cat', email }),
+      });
+      const data = await res.json();
+      const ok = res.ok && data.ok;
+      msgEl.textContent = ok
+        ? 'Sent! Check your inbox — then forward it to a friend.'
+        : `Could not send: ${data.reason || 'try again later'}.`;
+      msgEl.className = `mt-2 text-sm ${ok ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`;
+      track('email_submit', { ok, reason: ok ? undefined : data.reason });
+    } catch {
+      msgEl.textContent = 'Network error — try again later.';
+      track('email_submit', { ok: false, reason: 'network' });
+    }
+  });
+
+  // ---------- 初始化 ----------
+
+  const applyLayout = () => {
+    const next: Layout = window.matchMedia('(min-width: 768px)').matches ? 'landscape' : 'portrait';
+    if (next === layout) return;
+    layout = next;
+    setupSizes();
+    void buildTexture(current);
+  };
+  window.matchMedia('(min-width: 768px)').addEventListener('change', applyLayout);
+
+  setupSizes();
+  setCat('marmalade', false);
+  syncSoundBtn();
+  start();
+  track('tool_view', { tool: 'pet-the-cat' });
+</script>

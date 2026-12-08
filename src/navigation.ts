@@ -111,7 +111,10 @@ export const footerData = {
     },
     {
       title: 'Free tools',
-      links: [{ text: 'Task Starter', href: getPermalink('/tools/task-starter/') }],
+      links: [
+        { text: 'Task Starter', href: getPermalink('/tools/task-starter/') },
+        { text: 'Pet the Cat', href: getPermalink('/tools/pet-the-cat/') },
+      ],
     },
     {
       title: 'Support',
